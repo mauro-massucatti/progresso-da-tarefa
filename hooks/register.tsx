@@ -2,14 +2,27 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Limites, Plano, Vez } from '../types/valores'
 import { avancar, concluirTudo, contar, corDaPizza, corDoAnel, duracao, hora, marcar, mosaico, situacaoDe, trocarEtapas } from './logica'
-import { COR, LARG, corDoUso, linhasRecursos, novosAnteriores, svgRecursos, textoRecursos, novosUsos, renovaEm, retrato, svgUso, textoUso, svgCompacto, svgDetalhe, svgEtapas, svgPainel, textoAlternativo } from './desenho'
+import { COR, corDoUso, linhasRecursos, novosAnteriores, svgRecursos, textoRecursos, novosUsos, renovaEm, retrato, svgUso, textoUso, svgCompacto, svgDetalhe, svgEtapas, svgPainel, textoAlternativo } from './desenho'
 import type { UsoVisto } from './desenho'
 import { est } from './estado'
 import type { Estado } from './estado'
+import type { Board, Status } from '../types/valores'
+import { cobrar, comecar, emSegundoPlano, encerrar, fecharAbertas, fimDoSubagente, habilidadeDigitada, janelaDeCompactacao, lerContexto, terminar } from './mapa/board'
+import type { Contexto, Start } from './mapa/board'
+import { stepCosts } from './mapa/cost'
+import type { StepCost } from './mapa/cost'
+import { TASK_TOOLS, classify, clean, firstLine, keepNewest, memoryIds, shortModel, taskNotice, taskOf } from './mapa/map'
+import type { Setup } from './mapa/map'
+import { desenharMapa } from './mapa/pane'
+import { setupDoMapa } from './mapa/padrao'
+import { novoConjunto, novosNomes } from './mapa/pecas'
+import type { AvisoDeTarefa, PatchDeContexto } from './mapa/pecas'
 import { acaoEmPalavras, anotarRecurso, arquivoGravado, marcarNaEtapa, nomeDoArquivo, recursoDe, registrar } from './acoes'
 
 const PAINEL = 'progresso'
 const TITULO = 'Andamento da tarefa'
+// Largura pedida para o painel ao lado da conversa (no terminal; no app, a borda pode ser arrastada).
+const LARGURA = 64
 const MIN = 60_000
 
 // As listas de etapas que o Mod acompanha: a do app (abaixo das mensagens) e as do terminal.
@@ -68,8 +81,194 @@ async function lerLimites($: Eng) {
   try { await anotarLimites($, await $.session.usage()) } catch { /* sem leitura, fica a anterior */ }
 }
 
-export const register: Register = on => {
+// Mapa de trabalho, do Mod lot-map (github.com/alexeyw/lot-map, Aleksei Volodin, licença MIT). As contas ficam em
+// hooks/mapa/board.ts; aqui, as poucas funções que leem a hora e gravam o quadro.
+const CREW_NAMES = 32
+const REFUSALS_KEPT = 64
+
+// O que der errado no mapa nunca chega à ferramenta, ao turno nem à conversa.
+async function semFalha(trabalho: () => Promise<unknown>) {
+  try { await trabalho() } catch { /* o mapa é só para ver */ }
+}
+async function horaOu($: Eng): Promise<number | undefined> {
+  try { return await $.clock.now() } catch { return undefined }
+}
+async function mapaComecar($: Eng, start: Start): Promise<string | undefined> {
+  try {
+    const r = comecar(est.board, await $.clock.now(), start)
+    mudar($, 'board', () => r.quadro)
+    return r.id
+  } catch { return undefined }
+}
+async function mapaTerminar($: Eng, id: string | undefined, status: Status, patch?: PatchDeContexto) {
+  if (id === undefined) return
+  await semFalha(async () => {
+    const agora = await $.clock.now()
+    mudar($, 'board', (b: Board) => terminar(b, agora, id, status, patch))
+  })
+}
+function mapaMudar($: Eng, fn: (b: Board) => Board) {
+  mudar($, 'board', fn)
+}
+async function mapaEncerrar($: Eng, task: string, status: Status) {
+  await semFalha(async () => {
+    const agora = await $.clock.now()
+    mudar($, 'board', (b: Board) => encerrar(b, agora, task, status))
+  })
+}
+async function mapaContexto($: Eng, janela?: number) {
+  let c: Contexto | undefined
+  try { c = (await $.session.usage()).context as Contexto } catch { c = undefined }
+  return lerContexto(c, janela)
+}
+async function mapaJanela($: Eng) {
+  let c: Contexto | undefined
+  try { c = (await $.session.usage({ breakdown: 'summary' })).context as Contexto } catch { c = undefined }
+  return janelaDeCompactacao(c)
+}
+function mapaCobrar($: Eng, cost: StepCost | undefined) {
+  if (cost !== undefined) mudar($, 'board', (b: Board) => cobrar(b, cost))
+}
+// O que um gancho de configuração acrescentou ao contexto: aparece como o gancho agindo e, com registros, como memória.
+async function notarContexto($: Eng, context: readonly string[] | undefined, quando: string, setup: Setup) {
+  const { t } = setup
+  const text = (context ?? []).join('\n')
+  if (text.trim() === '') return
+  const ids = setup.hookRecords ? memoryIds(text) : []
+  if (ids.length === 0) {
+    await mapaComecar($, { station: 'hooks', label: t.addedContext(quando), status: 'ok' })
+    return
+  }
+  await mapaComecar($, { station: 'hooks', label: t.addedMemory(quando), status: 'ok' })
+  const shown = ids.slice(0, 6).map(id => `#${id}`).join(' ')
+  await mapaComecar($, { station: 'memory', label: t.records(ids.length, `${shown}${ids.length > 6 ? ' …' : ''}`), from: 'inbound', status: 'ok' })
+}
+
+export const register: Register = (on, options) => {
+  const setup = setupDoMapa((options ?? {}) as { [chave: string]: unknown })
+  const { t } = setup
+  const refused = novoConjunto()
+  let lastModel: string | undefined
+  let modelKey = 'model'
+  let compactionWindow: number | undefined
+  let measuredFor: string | undefined
+  const costs = stepCosts(setup.contextCost)
+  let pasted: AvisoDeTarefa
+  const crew = novosNomes()
+
+  if (setup.subagentNames) {
+    on('agent.spawn', async ($, e, next) => {
+      const started = await next(e)
+      try {
+        const name = clean(e.description, 40)
+        if (started.agentId !== undefined && name !== '') {
+          crew.set(started.agentId, name)
+          keepNewest(crew, CREW_NAMES)
+        }
+      } catch {
+        // Nome que não se guarda não atrapalha o subagente.
+      }
+      return started
+    })
+  }
+
+  on('turn.step', async function* ($, e, next) {
+    const isMain = e.agentId === undefined
+    if (isMain && lastModel !== e.model) {
+      const before = lastModel
+      lastModel = e.model
+      void semFalha(() => $.store.set(modelKey, e.model))
+      if (before !== undefined) {
+        const now = await horaOu($)
+        await mapaComecar($, {
+          station: 'model',
+          label: `${shortModel(before)} → ${shortModel(e.model)}`,
+          status: 'ok',
+          mark: 'switch',
+          uncounted: true,
+          ...(now !== undefined ? { patch: { switchedAt: now } } : {}),
+        })
+      }
+    }
+    const answered = isMain ? costs.stepStarted() : []
+    const id = await mapaComecar($, {
+      station: 'model',
+      label: `${shortModel(e.model)} · ${t.step(e.index + 1)}${isMain ? '' : ` · ${crew.get(e.agentId ?? '') ?? t.subagent}`}`,
+      from: isMain ? 'core' : 'agents',
+      ...(isMain ? { patch: { model: clean(e.model, 60), step: e.index + 1 } } : { agentId: e.agentId }),
+    })
+    try {
+      return yield* next(e)
+    } finally {
+      if (isMain) {
+        if (setup.contextWindow === 'compaction' && measuredFor !== e.model) {
+          measuredFor = e.model
+          compactionWindow = await mapaJanela($)
+        }
+        const context = await mapaContexto($, compactionWindow)
+        await mapaTerminar($, id, 'ok', context.patch)
+        mapaCobrar($, costs.stepEnded(answered, context.tokens))
+      } else {
+        await mapaTerminar($, id, 'ok')
+      }
+    }
+  })
+
+  if (setup.guardedHooks) {
+    on('classic.PreToolUse', async ($, e, next) => {
+      const startedAt = (await horaOu($)) ?? 0
+      const decided = await next(e)
+      const endedAt = (await horaOu($)) ?? startedAt
+      if (decided.deny !== undefined) {
+        if (e.tool_use_id !== undefined) {
+          refused.add(e.tool_use_id)
+          keepNewest(refused, REFUSALS_KEPT)
+        }
+        await mapaComecar($, { station: 'hooks', label: (setup.hookReasons ? firstLine(decided.deny) : '') || t.stopped(e.tool), status: 'block', startedAt })
+      } else if (decided.ask !== undefined) {
+        await mapaComecar($, { station: 'hooks', label: t.askedPermission(e.tool), status: 'ok', startedAt, endedAt })
+      } else if (endedAt - startedAt >= 400) {
+        await mapaComecar($, { station: 'hooks', label: t.checkBefore(e.tool), status: 'ok', startedAt, endedAt })
+      }
+      return decided
+    })
+    on('classic.UserPromptSubmit', async ($, e, next) => {
+      const result = await next(e)
+      await notarContexto($, result.additionalContext, t.toMessage, setup)
+      return result
+    })
+    on('classic.SessionStart', async ($, e, next) => {
+      const result = await next(e)
+      await notarContexto($, result.additionalContext, t.atStart, setup)
+      return result
+    })
+    on('skill.prompt', async ($, e, next) => {
+      const result = await next(e)
+      await semFalha(async () => {
+        const agora = await $.clock.now()
+        mapaMudar($, b => habilidadeDigitada(b, agora, clean(e.skill)))
+      })
+      return result
+    })
+    on('session.compact', async ($, e, next) => {
+      const id = await mapaComecar($, { station: 'model', label: t.compacting })
+      costs.compacted()
+      try {
+        return await next(e)
+      } finally {
+        if (e.agentId === undefined && e.trigger !== 'precompute') measuredFor = undefined
+        await mapaTerminar($, id, 'ok', (await mapaContexto($, compactionWindow)).patch)
+      }
+    })
+  }
+
   on('session.start', async ($, e, next) => {
+    // Mapa de trabalho: o último modelo usado nesta pasta, para marcar a troca.
+    await semFalha(async () => {
+      modelKey = `model:${e.cwd}`
+      const kept = await $.store.get(modelKey)
+      if (lastModel === undefined && typeof kept === 'string') lastModel = kept
+    })
     await $.command.register({ name: 'progresso', description: 'Abre ou fecha o painel com o andamento da tarefa' })
 
     // Sessão retomada: recupera o andamento guardado e apaga o que tiver mais de 14 dias.
@@ -100,6 +299,13 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('prompt.submit', async ($, e, next) => {
+    // Mapa de trabalho: aviso de tarefa em segundo plano entregue no meio de um turno.
+    if (e.origin !== undefined && e.origin.kind !== 'task-notification') pasted = taskNotice(e.text)
+    await semFalha(async () => {
+      if (e.origin?.kind !== 'task-notification') return
+      const notice = taskNotice(e.text)
+      if (notice?.status !== undefined) await mapaEncerrar($, notice.id, notice.status)
+    })
     const texto = typeof e.text === 'string' ? e.text : ''
     if (texto && !texto.startsWith('/')) await mudar($, 'ultimoPedido', () => texto)
     await mudar($, 'vez', () => 'claude' as Vez)
@@ -108,6 +314,16 @@ export const register: Register = on => {
 
   // De quem é a vez: o turno do Claude começa e termina.
   on('turn.start', async ($, e, next) => {
+    // Mapa de trabalho: mensagem nova (ou aviso de tarefa em segundo plano, que não é mensagem da pessoa).
+    const lido = e.agentId === undefined ? taskNotice(e.text) : undefined
+    const notice = lido !== undefined && lido.id === pasted?.id && lido.status === pasted.status ? undefined : lido
+    if (e.agentId === undefined) pasted = undefined
+    if (notice !== undefined) {
+      if (notice.status !== undefined) await mapaEncerrar($, notice.id, notice.status)
+    } else if (e.agentId === undefined && e.text !== '') {
+      mapaMudar($, b => (b.faults === undefined ? b : { ...b, faults: {} }))
+      await mapaComecar($, { station: 'you', label: t.newMessage, from: 'inbound', status: 'ok' })
+    }
     if (e.agentId === undefined) {
       await mudar($, 'turno', () => e.turnId)
       await mudar($, 'vez', () => 'claude' as Vez)
@@ -116,6 +332,26 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    // Mapa de trabalho: fim de subagente, ou resposta pronta (ou turno interrompido) no turno principal.
+    if (e.agentId !== undefined) {
+      const agentId = e.agentId
+      await semFalha(async () => {
+        const agora = await $.clock.now()
+        mapaMudar($, b => fimDoSubagente(b, agora, agentId))
+      })
+    } else {
+      costs.turnEnded()
+      await mapaComecar($, {
+        station: 'you',
+        label: e.isAborted ? t.turnAborted : t.answerReady,
+        status: e.isAborted ? 'err' : 'ok',
+        ...(e.isAborted ? {} : { mark: 'done' as const }),
+      })
+      await semFalha(async () => {
+        const agora = await $.clock.now()
+        mapaMudar($, b => fecharAbertas(b, agora))
+      })
+    }
     if (e.agentId === undefined) {
       await mudar($, 'turno', () => '')
       const p = est.plano
@@ -133,6 +369,13 @@ export const register: Register = on => {
 
   // Toda chamada: o que está sendo feito, na etapa atual, e o que ela produziu.
   on('tool.call', async ($, e, next) => {
+    // Mapa de trabalho: o pulso sai quando a chamada começa e volta quando termina.
+    let mapaId: string | undefined
+    try {
+      const seen = classify(e.tool, e as unknown as Args, setup)
+      mapaId = await mapaComecar($, { ...seen, ...(e.agentId === undefined ? { from: 'core' as const } : { from: 'agents' as const, agentId: e.agentId }) })
+    } catch { mapaId = undefined }
+    if (mapaId !== undefined && e.agentId === undefined) costs.called(mapaId)
     const a = e as unknown as Args
     const tool = String(a.tool)
     const frase = acaoEmPalavras(tool, a)
@@ -143,7 +386,16 @@ export const register: Register = on => {
     if (tool === 'AskUserQuestion') await mudar($, 'vez', () => 'pergunta' as Vez)
     if (ativo && frase && p0?.fazendo !== frase) await mudar($, 'plano', v => (v ? { ...v, fazendo: frase } : v))
 
-    const resultado = await next(e)
+    const resultado = await next(e).catch(async falha => {
+      await mapaTerminar($, mapaId, 'err')
+      throw falha
+    })
+    {
+      const wasRefused = resultado.deny !== undefined || (e.tool_use_id !== undefined && refused.delete(e.tool_use_id))
+      const task = wasRefused || resultado.isError === true || !TASK_TOOLS.has(e.tool) ? undefined : taskOf(resultado.result)
+      if (task !== undefined && mapaId !== undefined) mapaMudar($, b => emSegundoPlano(b, mapaId, task))
+      else await mapaTerminar($, mapaId, wasRefused ? 'block' : resultado.isError === true ? 'err' : 'ok')
+    }
 
     if (tool === 'AskUserQuestion') await mudar($, 'vez', () => 'claude' as Vez)
     const negado = 'deny' in resultado && !!resultado.deny
@@ -239,7 +491,7 @@ export const register: Register = on => {
         await notificar($, `Tarefa concluída em ${duracao(final.concluido - final.inicio)}.`)
       }
       if (novo && final.etapas.length >= 2 && !(est.fechadoPelaPessoa)) {
-        void $.ui.open({ id: PAINEL, title: TITULO })
+        void $.ui.open({ id: PAINEL, title: TITULO, columns: LARGURA })
       }
       await guardar($)
     }
@@ -254,7 +506,7 @@ export const register: Register = on => {
       return { text: 'Painel do andamento fechado. Digite /progresso para abrir de novo.' }
     }
     await mudar($, 'fechadoPelaPessoa', () => false)
-    await $.ui.open({ id: PAINEL, title: TITULO })
+    await $.ui.open({ id: PAINEL, title: TITULO, columns: LARGURA })
     return { text: 'Painel do andamento aberto.' }
   })
 
@@ -302,7 +554,7 @@ export const register: Register = on => {
       const chaveUso = `${e.surface}:${recolhido0 ? 'c' : 'p'}`
       const u = svgUso(lim, agora, usosAnteriores.get(chaveUso) ?? null, recolhido0)
       usosAnteriores.set(chaveUso, u.agora)
-      uso = <Svg source={u.svg} alt={textoUso(lim, agora)} width={LARG} height={u.altura} />
+      uso = <Svg source={u.svg} alt={textoUso(lim, agora)} />
     }
 
     // Recursos da conversa: o que entrou no trabalho, com os bloqueios primeiro.
@@ -320,16 +572,28 @@ export const register: Register = on => {
     } else {
       const { Svg } = $.ui.resolve(e)
       const d = svgRecursos(usados)
-      rec = <Svg source={d.svg} alt={textoRecursos(usados)} width={LARG} height={d.altura} />
+      rec = <Svg source={d.svg} alt={textoRecursos(usados)} />
     }
+
+    // Mapa de trabalho e as últimas ações, desenhados pelo código do lot-map.
+    const pecas = $.ui.resolve(e)
+    const mapa = desenharMapa(pecas, est.board, agora, setup, e.surface, 'mapa')
+    const registro = (
+      <Box flexDirection="column">
+        <Text dimColor>ÚLTIMAS AÇÕES</Text>
+        {desenharMapa(pecas, est.board, agora, setup, e.surface, 'registro')}
+      </Box>
+    )
 
     if (!p || !p.etapas.length) {
       return (
         <Box flexDirection="column" gap={1} width={e.surface === 'terminal' ? 34 : undefined} paddingX={e.surface === 'terminal' ? 0 : 'sm'}>
           {uso}
+          {mapa}
           <Text weight="semibold">Nenhuma tarefa em andamento</Text>
           <Text dimColor wrap="wrap">O andamento aparece aqui quando o Claude montar a lista de etapas de uma tarefa.</Text>
           {rec}
+          {registro}
         </Box>
       )
     }
@@ -409,6 +673,8 @@ export const register: Register = on => {
             </Box>
           )}
           {!recolhido && rec}
+          {!recolhido && mapa}
+          {!recolhido && registro}
           {arquivos}
           {controles}
         </Box>
@@ -423,7 +689,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" gap={1} paddingX="sm">
           {uso}
-          <Svg source={d.svg} alt={textoAlternativo(r)} width={LARG} height={d.altura} />
+          <Svg source={d.svg} alt={textoAlternativo(r)} />
           {controles}
         </Box>
       )
@@ -435,11 +701,13 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1} paddingX="sm">
         {uso}
-        <Svg source={d.svg} alt={textoAlternativo(r)} width={LARG} height={d.altura} />
-        <Svg source={et.svg} alt={`Etapas: ${r.etapas.map((x, i) => `${i + 1}. ${x.nome} (${x.situacao === 'feita' ? 'concluída' : x.situacao === 'agora' ? 'em andamento' : 'pendente'})`).join('; ')}`} width={LARG} height={et.altura} />
+        {mapa}
+        <Svg source={d.svg} alt={textoAlternativo(r)} />
+        <Svg source={et.svg} alt={`Etapas: ${r.etapas.map((x, i) => `${i + 1}. ${x.nome} (${x.situacao === 'feita' ? 'concluída' : x.situacao === 'agora' ? 'em andamento' : 'pendente'})`).join('; ')}`} />
         {rec}
         {seletor}
-        {det && <Svg source={det.svg} alt="O que foi feito na etapa escolhida" width={LARG} height={det.altura} />}
+        {det && <Svg source={det.svg} alt="O que foi feito na etapa escolhida" />}
+        {registro}
         {arquivos}
         {controles}
       </Box>
@@ -462,7 +730,7 @@ export const register: Register = on => {
         <Text><Text color={r.cor}>●</Text> {texto}</Text>
         <Button key="ver" label="Ver painel" plain onPress={async () => {
           await mudar($, 'fechadoPelaPessoa', () => false)
-          await $.ui.open({ id: PAINEL, title: TITULO })
+          await $.ui.open({ id: PAINEL, title: TITULO, columns: LARGURA })
         }} />
       </Box>
     )

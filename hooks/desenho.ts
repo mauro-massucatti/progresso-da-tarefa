@@ -120,9 +120,11 @@ export function retrato(plano: Plano, agora: number, vez: Vez = 'claude'): Retra
 }
 
 // Medidas: uma largura de coluna e um traço para barra e anel.
-export const L = 200
+// Largura da coluna em pixels (300 desde a 0.7.0, para acompanhar o mapa de trabalho) e quantos caracteres cabem numa linha.
+export const L = 300
+const CH = Math.round(L / 7.1)
 const TRACO = 7
-const DIAM = 88
+const DIAM = 120
 // Duas colunas iguais: pizza e tempo, sessão e semana, sempre no mesmo lugar e no mesmo tamanho.
 const VAO = 16
 const COL = (L - VAO) / 2
@@ -177,7 +179,7 @@ function blocoEstado(r: Retrato, partes: string[], y0: number): number {
   y += 20
   const detalhe = r.aviso ?? r.agora ?? null
   if (detalhe) {
-    for (const l of quebrar(detalhe, 28)) {
+    for (const l of quebrar(detalhe, CH)) {
       partes.push(`<text x="0" y="${y + 10}" class="${r.aviso ? 't1 forte' : 't2'} p">${esc(l)}</text>`)
       y += 18
     }
@@ -187,7 +189,7 @@ function blocoEstado(r: Retrato, partes: string[], y0: number): number {
     y += 18
   }
   if (r.erros && r.estado !== 'concluida') {
-    for (const l of quebrar(r.erros > 1 ? `${r.erros} ações deram erro e foram refeitas` : '1 ação deu erro e foi refeita', 28)) {
+    for (const l of quebrar(r.erros > 1 ? `${r.erros} ações deram erro e foram refeitas` : '1 ação deu erro e foi refeita', CH)) {
       partes.push(`<text x="0" y="${y + 10}" class="p" style="fill:${COR.erro}">${esc(l)}</text>`)
       y += 18
     }
@@ -279,7 +281,7 @@ export function svgPainel(r: Retrato, antes: Anterior | null): { svg: string; al
   }
   let yb = topo + DIAM + 16
   r.tempo.linhas.forEach((linha, i) => {
-    for (const parte of quebrar(linha, 17, 3)) {
+    for (const parte of quebrar(linha, Math.round(COL / 5.4), 3)) {
       partes.push(`<text x="${cb}" y="${yb + 9}" text-anchor="middle" class="${i === 0 ? 't1' : 't3'} pp">${esc(parte)}</text>`)
       yb += 16
     }
@@ -309,7 +311,7 @@ export function svgEtapas(r: Retrato): { svg: string; altura: number } {
   }
   for (const e of lista.slice(0, 8)) {
     const reserva = e.duracao ? 6 : 0
-    const linhas = quebrar(e.nome, 25 - reserva, 3)
+    const linhas = quebrar(e.nome, CH - 3 - reserva, 3)
     marcas.push({ y: y + 6, situacao: e.situacao })
     const classe = e.situacao === 'agora' ? 't1 p forte' : e.situacao === 'feita' ? 't3 p' : 't2 p'
     linhas.forEach((l, i) => partes.push(`<text x="20" y="${y + 10 + i * 17}" class="${classe}">${esc(l)}</text>`))
@@ -343,7 +345,7 @@ export function svgDetalhe(r: Retrato, n: number): { svg: string; altura: number
   const partes: string[] = []
   let y = 0
   const situacao = e.situacao === 'feita' ? `Concluída${e.duracao ? ` em ${e.duracao}` : ''}` : e.situacao === 'agora' ? 'Em andamento' : 'Ainda não começou'
-  for (const l of quebrar(e.nome, 28)) { partes.push(`<text x="0" y="${y + 10}" class="t1 p forte">${esc(l)}</text>`); y += 18 }
+  for (const l of quebrar(e.nome, CH)) { partes.push(`<text x="0" y="${y + 10}" class="t1 p forte">${esc(l)}</text>`); y += 18 }
   partes.push(`<text x="0" y="${y + 10}" class="t3 p">${esc(situacao)}</text>`)
   y += 22
   if (e.usou.length) {
@@ -353,7 +355,7 @@ export function svgDetalhe(r: Retrato, n: number): { svg: string; altura: number
     const linhas: string[] = []
     for (const nome of e.usou) {
       const ult = linhas[linhas.length - 1]
-      if (ult !== undefined && (ult + ' · ' + nome).length <= 30) linhas[linhas.length - 1] = ult + ' · ' + nome
+      if (ult !== undefined && (ult + ' · ' + nome).length <= CH + 2) linhas[linhas.length - 1] = ult + ' · ' + nome
       else { if (ult !== undefined) linhas[linhas.length - 1] = ult + ' ·'; linhas.push(nome) }
     }
     for (const l of linhas.slice(0, 4)) { partes.push(`<text x="0" y="${y + 10}" class="t2 pp">${esc(l)}</text>`); y += 16 }
@@ -362,7 +364,7 @@ export function svgDetalhe(r: Retrato, n: number): { svg: string; altura: number
   if (!e.acoes.length) { partes.push(`<text x="0" y="${y + 10}" class="t3 p">Nenhuma ação registrada.</text>`); y += 18 }
   for (const a of e.acoes.slice(-8)) {
     partes.push(`<circle cx="3" cy="${y + 6}" r="1.8" class="t3"/>`)
-    for (const l of quebrar(a, 26)) { partes.push(`<text x="12" y="${y + 10}" class="t2 p">${esc(l)}</text>`); y += 18 }
+    for (const l of quebrar(a, CH - 2)) { partes.push(`<text x="12" y="${y + 10}" class="t2 p">${esc(l)}</text>`); y += 18 }
   }
   const altura = Math.ceil(y + 6)
   return { svg: envolver(partes.join(''), altura), altura }
@@ -372,7 +374,7 @@ export function svgDetalhe(r: Retrato, n: number): { svg: string; altura: number
 export function svgCompacto(r: Retrato, antes: Anterior | null): { svg: string; altura: number; agora: Anterior } {
   const partes: string[] = []
   let y = blocoEstado(r, partes, 0)
-  const d = 64
+  const d = 84
   const topo = y
   partes.push(`<text x="0" y="${y + 26}" class="t1 num">${r.percentual}<tspan class="pct">%</tspan></text>`)
   partes.push(`<text x="0" y="${y + 44}" class="t3 p">${r.feitas} de ${r.total} concluídas</text>`)
@@ -389,7 +391,7 @@ export function svgCompacto(r: Retrato, antes: Anterior | null): { svg: string; 
   if (atual) {
     partes.push(`<text x="0" y="${y + 10}" class="cap">ETAPA ATUAL</text>`)
     y += 20
-    for (const l of quebrar(atual.nome, 28)) { partes.push(`<text x="0" y="${y + 10}" class="t1 p forte">${esc(l)}</text>`); y += 18 }
+    for (const l of quebrar(atual.nome, CH)) { partes.push(`<text x="0" y="${y + 10}" class="t1 p forte">${esc(l)}</text>`); y += 18 }
   }
   const altura = Math.ceil(y + 6)
   return { svg: envolver(partes.join(''), altura), altura, agora: { barra: r.total ? r.feitas / r.total : 0, anel: r.tempo.fracao } }
@@ -440,7 +442,7 @@ export function svgUso(u: UsoVisto, agora: number, antes: UsoAnterior | null, pe
     ['Semana', u.semana, true, antes?.semana ?? null],
   ]
   if (!u.sessao && !u.semana) {
-    for (const l of quebrar('Os limites aparecem depois da primeira resposta do Claude nesta conversa.', 28)) {
+    for (const l of quebrar('Os limites aparecem depois da primeira resposta do Claude nesta conversa.', CH)) {
       partes.push(`<text x="0" y="${y + 10}" class="t3 p">${esc(l)}</text>`); y += 18
     }
   } else if (pequeno) {
@@ -514,7 +516,7 @@ export function svgRecursos(lista: Recurso[]): { svg: string; altura: number } {
   partes.push(`<text x="0" y="${y + 10}" class="cap">RECURSOS DA CONVERSA</text>`)
   y += 22
   if (!lista.length) {
-    for (const l of quebrar('Habilidades, conectores e assistentes aparecem aqui quando o Claude usar.', 28)) {
+    for (const l of quebrar('Habilidades, conectores e assistentes aparecem aqui quando o Claude usar.', CH)) {
       partes.push(`<text x="0" y="${y + 10}" class="t3 p">${esc(l)}</text>`); y += 18
     }
   }
@@ -527,7 +529,7 @@ export function svgRecursos(lista: Recurso[]): { svg: string; altura: number } {
     y += 19
     for (const x of g) {
       if (mostrados >= MAX) break
-      const nome = x.nome.length > 24 ? x.nome.slice(0, 23).trimEnd() + '…' : x.nome
+      const nome = x.nome.length > CH - 4 ? x.nome.slice(0, CH - 5).trimEnd() + '…' : x.nome
       partes.push(marca(tipo, cor, y + 6))
       partes.push(`<text x="16" y="${y + 10}" class="t2 p">${esc(nome)}</text>`)
       partes.push(`<text x="${L}" y="${y + 10}" text-anchor="end" class="t1 pp num2">×${x.vezes}</text>`)

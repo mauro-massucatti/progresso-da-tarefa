@@ -23,6 +23,7 @@ Uma coluna estreita (cerca de 200 px), lida de cima para baixo, desenhada com a 
 8. **Resumo ao concluir**: horário de início e fim, etapas, arquivos, ações com erro e quanto do limite de 5 horas a tarefa usou.
 9. **Uso do plano**: dois anéis com o percentual já usado da sessão atual (limite de 5 horas) e da semana, quando cada um renova e o gasto da conversa, atualizados sempre que mudam.
 10. **Recursos da conversa**: as habilidades (skills), os conectores (MCP) e os assistentes que o Claude usou, com quantas vezes e quantas chamadas falharam. O que foi barrado vem primeiro e também gera um aviso na tela. Em "Ver o que foi feito numa etapa", a lista "Usou" mostra os recursos daquela etapa.
+11. **Mapa de trabalho**, logo abaixo do uso do plano: o Claude no centro e dez estações em volta (Você, Modelo, Memória, Arquivos, Terminal, Rede, Navegador, Agentes, Habilidades e Ganchos). Cada ação manda um pulso do centro até a sua estação e de volta; erro e bloqueio ficam em vermelho; o anel do centro mostra quanto do contexto já foi usado. Logo abaixo, a linha do que roda agora e, no fim do painel, as "Últimas ações", com o tempo de cada uma e quanto ela pesou no contexto. No terminal o mapa aparece em texto (contagem por estação e linha do agora).
 
 ## Botões no painel
 
@@ -54,7 +55,8 @@ Da lista de etapas que o Claude mantém na sessão: a do app (abaixo das mensage
 2. **Pedido e turnos (`prompt.submit`, `turn.start`, `turn.complete`).** Guarda o texto do seu último pedido para dar nome à tarefa e percebe quando o Claude parou esperando você. Não altera o pedido.
 3. **Limites de uso.** Lê o percentual já usado dos limites de 5 horas e semanal da sua conta, a data de renovação de cada um e o gasto da conversa, que o próprio Claude Code informa, para mostrar quanto a tarefa e a semana consumiram. Não lê nem usa senha, chave ou token.
 4. **Memória.** Guarda o andamento de cada sessão no armazenamento do próprio Mod no Claude Code, por até 14 dias, e apaga o que for mais antigo.
-5. **O que ele não faz.** Não acessa a rede, não envia dados a lugar nenhum, não executa programas, não chama ferramentas por conta própria e não decide permissões: tudo o que ele lê fica no painel, no seu computador. O botão "Parar o Claude" só interrompe o turno em curso quando você o aperta.
+5. **Mapa de trabalho.** Para o mapa, o Mod também observa os passos do modelo (o nome do modelo e o número do passo), o início e o fim dos subagentes, os ganchos das suas configurações que barram ou acrescentam contexto, as habilidades digitadas como comando e a compactação da conversa. De cada ação guarda só um rótulo curto (nome da ferramenta, do arquivo, do servidor ou do comando), nunca o conteúdo. Lê do Claude Code quanto do contexto está ocupado, para o anel do centro e o peso de cada chamada. Guarda entre sessões só o nome do último modelo usado em cada pasta.
+6. **O que ele não faz.** Não acessa a rede, não envia dados a lugar nenhum, não executa programas, não chama ferramentas por conta própria e não decide permissões: tudo o que ele lê fica no painel, no seu computador. O botão "Parar o Claude" só interrompe o turno em curso quando você o aperta.
 
 ## Onde funciona
 
@@ -77,6 +79,9 @@ claude plugin install progresso-da-tarefa --marketplace mauro-massucatti/progres
 No app Desktop, onde `/plugin` não funciona: clique em + ao lado da caixa de texto, depois Plugins, Add marketplace com `mauro-massucatti/progresso-da-tarefa` e Add plugin.
 
 ## Licença
+
+O mapa de trabalho vem do Mod [lot-map](https://github.com/alexeyw/lot-map), de Aleksei Volodin (licença MIT, versão 0.14.1), em `hooks/mapa/` com a licença original. Nesta cópia foi adaptado: português do Brasil, sem painel nem comando próprios, sem o desenho do mapa em imagem ou braile no terminal, e com as contas separadas do acesso ao Claude Code.
+
 
 MIT. Veja [LICENSE](LICENSE).
 

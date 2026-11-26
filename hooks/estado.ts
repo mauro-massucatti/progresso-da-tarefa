@@ -1,6 +1,7 @@
 // Estado do Mod, em variáveis do próprio arquivo: os ganchos leem e escrevem aqui,
 // e cada mudança (mudar, em register.tsx) pede ao Claude Code para redesenhar o painel e a faixa.
-import type { Limites, Plano, Recurso, Vez } from '../types/valores'
+import type { Board, Limites, Plano, Recurso, Vez } from '../types/valores'
+import { quadroVazio } from './mapa/board'
 
 export const est = {
   plano: null as Plano | null,
@@ -12,6 +13,8 @@ export const est = {
   turno: '',
   limites: null as Limites | null,
   recursos: [] as Recurso[],
+  // Quadro do mapa de trabalho (lot-map).
+  board: quadroVazio() as Board,
 }
 export type Estado = typeof est
 
