@@ -2,8 +2,10 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Limites, Plano, Vez } from '../types/valores'
 import { avancar, concluirTudo, contar, corDaPizza, corDoAnel, duracao, hora, marcar, mosaico, situacaoDe, trocarEtapas } from './logica'
-import { COR, corDoUso, linhasRecursos, novosAnteriores, svgRecursos, textoRecursos, novosUsos, renovaEm, retrato, svgUso, textoUso, svgCompacto, svgDetalhe, svgEtapas, svgPainel, textoAlternativo } from './desenho'
-import type { UsoVisto } from './desenho'
+import { COR, corDoUso, linhasRecursos, novosAnteriores, recolhiveis, svgAcoes, svgEstado, svgRecursos, svgTopo, textoAcoes, textoRecursos, novosUsos, renovaEm, retrato, svgUso, textoUso, svgCompacto, svgDetalhe, svgEtapas, textoAlternativo } from './desenho'
+import type { LinhaAcao, UsoVisto } from './desenho'
+import type { Entry } from '../types/valores'
+import { foldRows, formatMs } from './mapa/map'
 import { est } from './estado'
 import type { Estado } from './estado'
 import type { Board, Status } from '../types/valores'
@@ -24,6 +26,9 @@ const TITULO = 'Andamento da tarefa'
 // Largura pedida para o painel ao lado da conversa (no terminal; no app, a borda pode ser arrastada).
 const LARGURA = 64
 const MIN = 60_000
+const EM_CURSO = (x: Entry) => x.status === 'run'
+const COM_ERRO = (x: Entry) => x.status === 'err' || x.status === 'block'
+const EM_SEGUNDO_PLANO = (x: Entry) => x.status === 'run' && x.task !== undefined
 
 // As listas de etapas que o Mod acompanha: a do app (abaixo das mensagens) e as do terminal.
 const FERRAMENTAS = ['mcp__ccd_turn__update_plan', 'mcp__ccd_turn__wrap_up', 'TodoWrite', 'TaskCreate', 'TaskUpdate'] as const
@@ -527,7 +532,19 @@ export const register: Register = (on, options) => {
     const recolhido = est.compacto
     const aberta = est.etapaAberta
     const turnoAtual = est.turno
-    const lim: UsoVisto = est.limites ?? {}
+    const quadro = est.board
+    // Contexto e modelo entram no bloco de uso, junto do gasto.
+    const lim: UsoVisto = { ...(est.limites ?? {}), contexto: quadro.context, modelo: quadro.model ? shortModel(quadro.model) : undefined }
+    const segundoPlano = quadro.entries.filter(EM_SEGUNDO_PLANO).length
+    const nCurso = quadro.entries.filter(EM_CURSO).length
+    const nErros = quadro.entries.filter(COM_ERRO).length
+    const filtro = est.filtroAcoes
+    const todosRecursos = est.recursosTodos
+    const semGraficos = est.graficosOcultos
+    const botaoGraficos = (
+      <Button key="graficos" plain dimColor label={semGraficos ? 'Mostrar distribuição e tempo' : 'Ocultar distribuição e tempo'}
+        onPress={() => mudar($, 'graficosOcultos', v => !v)} />
+    )
     const recolhido0 = recolhido && !!p && p.etapas.length > 0
 
     // Uso do plano: anéis no app, barras no terminal.
@@ -552,8 +569,8 @@ export const register: Register = (on, options) => {
     } else {
       const { Svg } = $.ui.resolve(e)
       const chaveUso = `${e.surface}:${recolhido0 ? 'c' : 'p'}`
-      const u = svgUso(lim, agora, usosAnteriores.get(chaveUso) ?? null, recolhido0)
-      usosAnteriores.set(chaveUso, u.agora)
+      const u = recolhido0 ? svgUso(lim, agora, usosAnteriores.get(chaveUso) ?? null, true) : svgTopo(lim, null, agora, usosAnteriores.get(chaveUso) ?? null, null)
+      if (recolhido0 || !p || !p.etapas.length) usosAnteriores.set(chaveUso, 'uso' in u ? u.uso : u.agora)
       uso = <Svg source={u.svg} alt={textoUso(lim, agora)} />
     }
 
@@ -571,19 +588,58 @@ export const register: Register = (on, options) => {
       )
     } else {
       const { Svg } = $.ui.resolve(e)
-      const d = svgRecursos(usados)
-      rec = <Svg source={d.svg} alt={textoRecursos(usados)} />
+      const d = svgRecursos(usados, todosRecursos)
+      const nRecolhiveis = recolhiveis(usados).length
+      rec = (
+        <Box flexDirection="column">
+          <Svg source={d.svg} alt={textoRecursos(usados)} />
+          {nRecolhiveis > 0 && (
+            <Button key="recursos-todos" plain dimColor label={todosRecursos ? 'Recolher os usados uma vez só' : `Mostrar os ${nRecolhiveis} usados uma vez só`}
+              onPress={() => mudar($, 'recursosTodos', v => !v)} />
+          )}
+        </Box>
+      )
     }
 
     // Mapa de trabalho e as últimas ações, desenhados pelo código do lot-map.
     const pecas = $.ui.resolve(e)
     const mapa = desenharMapa(pecas, est.board, agora, setup, e.surface, 'mapa')
-    const registro = (
-      <Box flexDirection="column">
-        <Text dimColor>ÚLTIMAS AÇÕES</Text>
-        {desenharMapa(pecas, est.board, agora, setup, e.surface, 'registro')}
+    // Últimas ações com filtro: todas, as que seguem em curso e as que deram erro ou foram barradas.
+    const regra = filtro === 'curso' ? EM_CURSO : filtro === 'erros' ? COM_ERRO : undefined
+    const vazio = filtro === 'curso' ? 'Nenhuma ação em curso.' : 'Nenhuma ação com erro ou barrada.'
+    const filtros = (
+      <Box flexDirection="row" gap={2} flexWrap="wrap">
+        <Button key="filtro-todas" label={filtro === 'todas' ? '● Todas' : 'Todas'} plain dimColor={filtro !== 'todas'} onPress={() => mudar($, 'filtroAcoes', () => 'todas')} />
+        <Button key="filtro-curso" label={`${filtro === 'curso' ? '● ' : ''}Em curso ${nCurso}`} plain dimColor={filtro !== 'curso'} onPress={() => mudar($, 'filtroAcoes', () => 'curso')} />
+        <Button key="filtro-erros" label={`${filtro === 'erros' ? '● ' : ''}Erros ${nErros}`} plain dimColor={filtro !== 'erros'} onPress={() => mudar($, 'filtroAcoes', () => 'erros')} />
       </Box>
     )
+    let registro: JSX.Element
+    if (e.surface === 'terminal') {
+      registro = (
+        <Box flexDirection="column">
+          <Text dimColor>ÚLTIMAS AÇÕES</Text>
+          {desenharMapa(pecas, est.board, agora, setup, e.surface, 'registro')}
+        </Box>
+      )
+    } else {
+      // No app, as ações seguem o desenho das etapas e dos recursos.
+      const t = setup.t
+      const linhas: LinhaAcao[] = foldRows(regra ? quadro.entries.filter(regra) : quadro.entries, 10, setup.subagentNames).map(row => {
+        const x = row.entry
+        const situacao: LinhaAcao['situacao'] = x.mark === 'switch' ? 'troca' : x.status === 'run' ? (x.task !== undefined ? 'plano' : 'curso') : x.status === 'ok' ? 'feita' : 'erro'
+        const tempo = x.endedAt === undefined ? (x.task !== undefined ? '2º plano' : 'em curso') : row.tookMs > 0 ? formatMs(row.tookMs, t) : ''
+        return { situacao, onde: t.stations[x.station], rotulo: x.label, tempo, vezes: row.times }
+      })
+      const { Svg: SvgAcoes } = $.ui.resolve(e)
+      const a = svgAcoes(linhas, regra ? vazio : undefined)
+      registro = (
+        <Box flexDirection="column">
+          <SvgAcoes source={a.svg} alt={textoAcoes(linhas)} />
+          {filtros}
+        </Box>
+      )
+    }
 
     if (!p || !p.etapas.length) {
       return (
@@ -683,26 +739,36 @@ export const register: Register = (on, options) => {
 
     const { Svg } = $.ui.resolve(e)
     const chave = `${e.surface}:${recolhido ? 'c' : 'p'}`
+    // O estado (de quem é a vez) abre o painel: é o que se lê de relance.
+    const est0 = svgEstado(r, segundoPlano)
+    const estado = <Svg source={est0.svg} alt={`${r.rotulo.toLowerCase()}${r.atual ? `, etapa ${r.atual} de ${r.total}` : ''}.${r.aviso ? ` ${r.aviso}` : r.agora ? ` Agora: ${r.agora}.` : ''}${segundoPlano ? ` ${segundoPlano} em segundo plano.` : ''}`} />
     if (recolhido) {
       const d = svgCompacto(r, anteriores.get(chave) ?? null)
       anteriores.set(chave, d.agora)
       return (
         <Box flexDirection="column" gap={1} paddingX="sm">
+          {estado}
           {uso}
           <Svg source={d.svg} alt={textoAlternativo(r)} />
           {controles}
         </Box>
       )
     }
-    const d = svgPainel(r, anteriores.get(chave) ?? null)
-    anteriores.set(chave, d.agora)
+    // Os quatro círculos num bloco só: uso da sessão e da semana, distribuição e tempo.
+    const chaveTopo = `${e.surface}:p`
+    const d = svgTopo(lim, r, agora, usosAnteriores.get(chaveTopo) ?? null, anteriores.get(chave) ?? null, !semGraficos)
+    usosAnteriores.set(chaveTopo, d.uso)
+    if (d.painel) anteriores.set(chave, d.painel)
     const et = svgEtapas(r)
     const det = aberta ? svgDetalhe(r, aberta) : null
     return (
       <Box flexDirection="column" gap={1} paddingX="sm">
-        {uso}
+        {estado}
+        <Box flexDirection="column">
+          <Svg source={d.svg} alt={`${textoUso(lim, agora)} ${textoAlternativo(r)}`} />
+          {botaoGraficos}
+        </Box>
         {mapa}
-        <Svg source={d.svg} alt={textoAlternativo(r)} />
         <Svg source={et.svg} alt={`Etapas: ${r.etapas.map((x, i) => `${i + 1}. ${x.nome} (${x.situacao === 'feita' ? 'concluída' : x.situacao === 'agora' ? 'em andamento' : 'pendente'})`).join('; ')}`} />
         {rec}
         {seletor}

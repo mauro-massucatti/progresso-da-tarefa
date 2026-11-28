@@ -56,7 +56,6 @@ export function desenharMapa(
     return (
       <Box flexDirection="column">
         <Svg source={drawMap(state, now, setup)} alt={`${t.title}. ${describeNow(state, t)}`} />
-        {linhaDoAgora}
       </Box>
     )
   }

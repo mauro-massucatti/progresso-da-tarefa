@@ -10,7 +10,7 @@ export const PADRAO = {
   contextCost: true,
   // Sem fundo próprio, para o mapa assentar no painel; laranja do Claude, argila e oliva, sem azul.
   background: 'transparent',
-  colors: ['accent=#D97757', 'active=#E8956F', 'error=#C15F3C', 'memory=#788C5D', 'memoryActive=#9AAE7A'],
+  colors: ['accent=#D97757', 'active=#E8956F', 'error=#E5484D', 'memory=#D9A441', 'memoryActive=#E8BE6A'],
 }
 
 export const setupDoMapa = (options: Readonly<Record<string, unknown>> = {}) => setupFrom({ ...PADRAO, ...options })

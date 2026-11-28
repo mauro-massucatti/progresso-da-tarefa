@@ -23,8 +23,10 @@ export const DARK: Palette = {
   line: '#272c36',
   spoke: '#1a1e27',
   bone: '#ebe6dc',
-  ash: '#9ba1ab',
-  dim: '#6b7280',
+  // Andamento da tarefa: cinzas quentes no lugar dos azulados do original, com contraste AA (4,5:1 ou mais)
+  // sobre o fundo do painel escuro (#262624); o `dim` original (#6b7280) dava 3,1:1.
+  ash: '#B5B1A6',
+  dim: '#A8A296',
   accent: '#e1ac6e',
   hot: '#f0c595',
   red: '#e8654f',
@@ -40,8 +42,9 @@ export const LIGHT: Palette = {
   line: '#cfc9bc',
   spoke: '#e3ded2',
   bone: '#1f2228',
-  ash: '#5f6570',
-  dim: '#8b909a',
+  // Andamento da tarefa: o mesmo no tema claro, sobre #FAF9F5; o `dim` original (#8b909a) dava 3,0:1.
+  ash: '#5E5D58',
+  dim: '#6B6A64',
   accent: '#b8762a',
   hot: '#8f560f',
   red: '#c5402b',

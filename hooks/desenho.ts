@@ -6,13 +6,23 @@ import { duracao, estimarRestante, hora } from './logica'
 
 const MIN = 60_000
 
-// Paleta institucional da Anthropic, sem azul: oliva, laranja do Claude, argila e kraft, sobre os cinzas quentes.
+// Uma paleta só, a mesma do mapa: dourado (estrutura, concluído, uso folgado), laranja do Claude (atividade),
+// kraft (esperando você) e vermelho (erro e limite quase no fim), sobre os cinzas quentes.
 export const COR = {
-  feita: '#788C5D',     // concluída
+  feita: '#D9A441',     // concluída
   agora: '#D97757',     // em andamento (o laranja do Claude)
   espera: '#D4A27F',    // esperando você (kraft)
-  erro: '#C15F3C',      // ação que deu erro (argila)
+  erro: '#E5484D',      // ação que deu erro (argila)
 } as const
+
+// As cores acima pintam formas (barras, fatias, pontos). Texto colorido usa a variante de cada tema,
+// que lê com contraste de pelo menos 4,5:1 sobre o fundo claro e sobre o escuro.
+export const TEXTO = {
+  claro: { feita: '#86600F', agora: '#A9502F', espera: '#8C5A2B', erro: '#B4232A', apoio: '#6B6A64' },
+  escuro: { feita: '#D9A441', agora: '#D97757', espera: '#D4A27F', erro: '#F0696D', apoio: '#9C9A92' },
+} as const
+const CLASSE_TEXTO: Record<string, string> = { [COR.feita]: 'xf', [COR.agora]: 'xa', [COR.espera]: 'xe', [COR.erro]: 'xr' }
+export const classeTexto = (cor: string): string => CLASSE_TEXTO[cor] ?? 't1'
 
 export type Estado = 'aguardando' | 'andamento' | 'esperando' | 'concluida'
 
@@ -124,7 +134,7 @@ export function retrato(plano: Plano, agora: number, vez: Vez = 'claude'): Retra
 export const L = 300
 const CH = Math.round(L / 7.1)
 const TRACO = 7
-const DIAM = 120
+const DIAM = 100
 // Duas colunas iguais: pizza e tempo, sessão e semana, sempre no mesmo lugar e no mesmo tamanho.
 const VAO = 16
 const COL = (L - VAO) / 2
@@ -137,16 +147,18 @@ const anima = (attr: string, de: string, para: string) =>
 
 // Estilo comum a todos os desenhos: cinzas quentes da Anthropic no tema claro e no escuro.
 const ESTILO = `<style>
-svg{--t1:#141413;--t2:#3D3D3A;--t3:#87867F;--trilho:#E8E6DC;--pend:#B0AEA5;--fundo:#FAF9F5;color-scheme:light dark}
-@media (prefers-color-scheme: dark){svg{--t1:#FAF9F5;--t2:#D1CFC5;--t3:#9C9A92;--trilho:#3D3D3A;--pend:#6E6C66;--fundo:#262624}}
+svg{--t1:#141413;--t2:#3D3D3A;--t3:${TEXTO.claro.apoio};--trilho:#E8E6DC;--pend:#B0AEA5;--fundo:#FAF9F5;--xf:${TEXTO.claro.feita};--xa:${TEXTO.claro.agora};--xe:${TEXTO.claro.espera};--xr:${TEXTO.claro.erro};color-scheme:light dark}
+@media (prefers-color-scheme: dark){svg{--t1:#FAF9F5;--t2:#D1CFC5;--t3:${TEXTO.escuro.apoio};--trilho:#3D3D3A;--pend:#6E6C66;--fundo:#262624;--xf:${TEXTO.escuro.feita};--xa:${TEXTO.escuro.agora};--xe:${TEXTO.escuro.espera};--xr:${TEXTO.escuro.erro}}}
 text{font-family:${FONTE};font-variant-numeric:tabular-nums}
 .t1{fill:var(--t1)}.t2{fill:var(--t2)}.t3{fill:var(--t3)}
 .cap{font-size:11px;letter-spacing:.09em;fill:var(--t3);font-weight:600}
-.forte{font-weight:600}.p{font-size:13.5px}.pp{font-size:12px}
-.num{font-size:32px;font-weight:600;letter-spacing:-.02em}.pct{font-size:17px;font-weight:500;fill:var(--t3)}
+.forte{font-weight:600}.p{font-size:13px}.pp{font-size:12px}
+.num{font-size:18px;font-weight:600;letter-spacing:-.01em}.pct{font-size:13px;font-weight:500;fill:var(--t3)}
 .num2{font-weight:600}.valor{font-weight:600;letter-spacing:-.01em;fill:var(--t1)}
 .trilho{fill:var(--trilho)}.trilhoS{stroke:var(--trilho)}.fio{stroke:var(--pend)}
 .contorno{stroke:var(--fundo);stroke-width:2.5px}
+/* Texto colorido por último, para vencer o cinza de .cap e .t3. */
+.xf{fill:var(--xf)}.xa{fill:var(--xa)}.xe{fill:var(--xe)}.xr{fill:var(--xr)}
 </style>`
 const envolver = (corpo: string, altura: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${LARG}" height="${altura}" viewBox="-${MARGEM} 0 ${LARG} ${altura}">${ESTILO}${corpo}</svg>`
@@ -169,39 +181,58 @@ export function quebrar(texto: string, porLinha: number, maxLinhas = 2): string[
 }
 
 // Bloco de estado: rótulo, posição, o que está acontecendo e, se houver, o que cabe à pessoa.
-function blocoEstado(r: Retrato, partes: string[], y0: number): number {
+// Fica num desenho próprio, no topo do painel, com um filete na cor do estado à esquerda.
+const RECUO = 12
+function blocoEstado(r: Retrato, partes: string[], y0: number, segundoPlano = 0): number {
   let y = y0
-  partes.push(`<circle cx="4" cy="${y + 7}" r="4" style="fill:${r.cor}"/>`)
-  partes.push(`<text x="14" y="${y + 11}" class="cap forte" style="fill:${r.cor}">${esc(r.rotulo)}</text>`)
-  const longo = r.rotulo.length > 9
-  const posicao = r.estado === 'concluida' ? `${r.total} de ${r.total}` : r.atual ? (longo ? `${r.atual} de ${r.total}` : `Etapa ${r.atual} de ${r.total}`) : `${r.total} etapas`
+  const x = RECUO
+  const larg = L - RECUO
+  const ch = Math.round(larg / 7.1)
+  partes.push(`<text x="${x}" y="${y + 11}" class="cap forte ${classeTexto(r.cor)}">${esc(r.rotulo)}</text>`)
+  // Sempre "Etapa N de M": é a etapa da vez, e não se confunde com "N de M concluídas" logo abaixo.
+  const posicao = r.estado === 'concluida' ? `${r.total} de ${r.total} etapas` : r.atual ? `Etapa ${r.atual} de ${r.total}` : `${r.total} etapas`
   partes.push(`<text x="${L}" y="${y + 11}" text-anchor="end" class="t3 p">${esc(posicao)}</text>`)
   y += 20
   const detalhe = r.aviso ?? r.agora ?? null
   if (detalhe) {
-    for (const l of quebrar(detalhe, CH)) {
-      partes.push(`<text x="0" y="${y + 10}" class="${r.aviso ? 't1 forte' : 't2'} p">${esc(l)}</text>`)
+    for (const l of quebrar(detalhe, ch)) {
+      partes.push(`<text x="${x}" y="${y + 10}" class="${r.aviso ? 't1 forte' : 't2'} p">${esc(l)}</text>`)
       y += 18
     }
   }
   if (r.naEtapa && !r.aviso) {
-    partes.push(`<text x="0" y="${y + 10}" class="t3 p">${esc(r.naEtapa)}</text>`)
+    partes.push(`<text x="${x}" y="${y + 10}" class="t3 p">${esc(r.naEtapa)}</text>`)
     y += 18
   }
   if (r.erros && r.estado !== 'concluida') {
-    for (const l of quebrar(r.erros > 1 ? `${r.erros} ações deram erro e foram refeitas` : '1 ação deu erro e foi refeita', CH)) {
-      partes.push(`<text x="0" y="${y + 10}" class="p" style="fill:${COR.erro}">${esc(l)}</text>`)
+    for (const l of quebrar(r.erros > 1 ? `${r.erros} ações deram erro e foram refeitas` : '1 ação deu erro e foi refeita', ch)) {
+      partes.push(`<text x="${x}" y="${y + 10}" class="p xr">${esc(l)}</text>`)
       y += 18
     }
   }
-  return y + 12
+  // Tarefas que seguem sozinhas (comando em segundo plano, assistente): explicam as linhas "2º plano" das últimas ações.
+  if (segundoPlano > 0) {
+    const frase = segundoPlano > 1 ? `${segundoPlano} tarefas seguem em segundo plano` : '1 tarefa segue em segundo plano'
+    partes.push(`<circle cx="${x + 4}" cy="${y + 6}" r="3.5" fill="none" stroke-width="1.5" style="stroke:${COR.agora}"/>`)
+    partes.push(`<text x="${x + 13}" y="${y + 10}" class="t2 p">${esc(frase)}</text>`)
+    y += 18
+  }
+  partes.unshift(`<rect x="0" y="${y0}" width="3" height="${Math.max(14, y - y0 - 4)}" rx="1.5" style="fill:${r.cor}"/>`)
+  return y + 8
+}
+
+export function svgEstado(r: Retrato, segundoPlano = 0): { svg: string; altura: number } {
+  const partes: string[] = []
+  const y = blocoEstado(r, partes, 0, segundoPlano)
+  const altura = Math.ceil(y)
+  return { svg: envolver(partes.join(''), altura), altura }
 }
 
 function blocoPercentual(r: Retrato, partes: string[], y0: number, antes: Anterior | null): number {
   let y = y0
-  partes.push(`<text x="0" y="${y + 26}" class="t1 num">${r.percentual}<tspan class="pct">%</tspan></text>`)
-  partes.push(`<text x="${L}" y="${y + 26}" text-anchor="end" class="t3 p">${r.feitas} de ${r.total} concluídas</text>`)
-  y += 38
+  partes.push(`<text x="0" y="${y + 16}" class="t1 num">${r.percentual}<tspan class="pct">%</tspan></text>`)
+  partes.push(`<text x="${L}" y="${y + 16}" text-anchor="end" class="t3 pp">${r.feitas} de ${r.total} concluídas</text>`)
+  y += 26
   const feita = r.total ? (r.feitas / r.total) * L : 0
   const emCurso = r.total ? (r.emCurso / r.total) * L : 0
   partes.push(`<rect x="0" y="${y}" width="${L}" height="${TRACO}" rx="${TRACO / 2}" class="trilho"/>`)
@@ -231,10 +262,22 @@ export type Anterior = { barra: number; anel: number }
 export const novosAnteriores = () => new Map<string, Anterior>()
 
 // Painel completo: estado, percentual, distribuição e tempo (ou resumo, ao concluir).
-export function svgPainel(r: Retrato, antes: Anterior | null): { svg: string; altura: number; agora: Anterior } {
+export type PartePainel = 'tudo' | 'graficos' | 'barra'
+export function svgPainel(r: Retrato, antes: Anterior | null, graficos = true, parte: PartePainel = 'tudo'): { svg: string; altura: number; agora: Anterior } {
   const partes: string[] = []
-  let y = blocoEstado(r, partes, 0)
-  y = blocoPercentual(r, partes, y, antes)
+  let y = parte === 'graficos' ? 0 : blocoPercentual(r, partes, 0, antes)
+  if (parte === 'barra' && graficos) {
+    const altura = Math.ceil(y - 12)
+    return { svg: envolver(partes.join(''), altura), altura, agora: { barra: r.total ? r.feitas / r.total : 0, anel: r.tempo.fracao } }
+  }
+  if (!graficos) {
+    // Sem a pizza e o anel (que repetem a barra), o tempo fica numa linha, para a estimativa não se perder.
+    partes.push(`<text x="0" y="${y}" class="t1 p forte">${esc(`${r.tempo.valor} ${r.tempo.legenda}`)}</text>`)
+    if (r.tempo.linhas[0]) partes.push(`<text x="${L}" y="${y}" text-anchor="end" class="t3 pp">${esc(r.tempo.linhas[0].replace(/^Término previsto às /, 'término às ').replace(/^Começou às /, 'começou às '))}</text>`)
+    y += 18
+    const altura = Math.ceil(y)
+    return { svg: envolver(partes.join(''), altura), altura, agora: { barra: r.total ? r.feitas / r.total : 0, anel: r.tempo.fracao } }
+  }
   const titulo = (texto: string) => { partes.push(`<text x="0" y="${y + 10}" class="cap">${esc(texto)}</text>`); y += 22 }
 
   // Pizza e tempo lado a lado, cada um na sua coluna, com o mesmo diâmetro.
@@ -281,7 +324,7 @@ export function svgPainel(r: Retrato, antes: Anterior | null): { svg: string; al
   }
   let yb = topo + DIAM + 16
   r.tempo.linhas.forEach((linha, i) => {
-    for (const parte of quebrar(linha, Math.round(COL / 5.4), 3)) {
+    for (const parte of quebrar(linha, Math.round(COL / 6.4), 3)) {
       partes.push(`<text x="${cb}" y="${yb + 9}" text-anchor="middle" class="${i === 0 ? 't1' : 't3'} pp">${esc(parte)}</text>`)
       yb += 16
     }
@@ -373,10 +416,10 @@ export function svgDetalhe(r: Retrato, n: number): { svg: string; altura: number
 // Modo compacto: estado, percentual, anel pequeno e a etapa da vez, em um terço da altura.
 export function svgCompacto(r: Retrato, antes: Anterior | null): { svg: string; altura: number; agora: Anterior } {
   const partes: string[] = []
-  let y = blocoEstado(r, partes, 0)
+  let y = 0
   const d = 84
   const topo = y
-  partes.push(`<text x="0" y="${y + 26}" class="t1 num">${r.percentual}<tspan class="pct">%</tspan></text>`)
+  partes.push(`<text x="0" y="${y + 16}" class="t1 num">${r.percentual}<tspan class="pct">%</tspan></text>`)
   partes.push(`<text x="0" y="${y + 44}" class="t3 p">${r.feitas} de ${r.total} concluídas</text>`)
   const largura = L - d - 16
   const feita = r.total ? (r.feitas / r.total) * largura : 0
@@ -405,7 +448,7 @@ export function textoAlternativo(r: Retrato): string {
 
 // Uso do plano: dois anéis, a "sessão atual" (janela de 5 horas) e a semana, com quando cada uma renova.
 const DIAS = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.']
-export const corDoUso = (pct: number): string => (pct >= 90 ? COR.erro : pct >= 70 ? COR.espera : COR.feita)
+export const corDoUso = (pct: number): string => (pct >= 90 ? COR.erro : pct >= 70 ? COR.agora : COR.feita)
 
 export function renovaEm(iso: string | undefined, agora: number, semanal: boolean): string {
   if (!iso) return 'renovação sem data'
@@ -420,7 +463,7 @@ export function renovaEm(iso: string | undefined, agora: number, semanal: boolea
 }
 
 export type UsoAnterior = { sessao: number; semana: number }
-export type UsoVisto = { sessao?: { pct: number; renova?: string }; semana?: { pct: number; renova?: string }; custo?: number }
+export type UsoVisto = { sessao?: { pct: number; renova?: string }; semana?: { pct: number; renova?: string }; custo?: number; contexto?: number; modelo?: string }
 
 const usd = (v: number) => `US$ ${v.toFixed(2).replace('.', ',')}`
 
@@ -429,13 +472,22 @@ export function textoUso(u: UsoVisto, agora: number): string {
   if (u.sessao) partes.push(`Sessão atual: ${Math.round(u.sessao.pct)}% usado, ${renovaEm(u.sessao.renova, agora, false)}`)
   if (u.semana) partes.push(`Semana: ${Math.round(u.semana.pct)}% usado, ${renovaEm(u.semana.renova, agora, true)}`)
   if (u.custo !== undefined) partes.push(`Esta conversa: ${usd(u.custo)}`)
+  if (u.contexto !== undefined) partes.push(`Contexto da conversa: ${Math.round(u.contexto)}% ocupado${u.modelo ? `, modelo ${u.modelo}` : ''}`)
   return partes.length ? `Uso do plano. ${partes.join('. ')}.` : 'Uso do plano ainda sem leitura.'
 }
 
-export function svgUso(u: UsoVisto, agora: number, antes: UsoAnterior | null, pequeno = false): { svg: string; altura: number; agora: UsoAnterior } {
+export type ParteUso = 'tudo' | 'aneis' | 'linhas'
+export function svgUso(u: UsoVisto, agora: number, antes: UsoAnterior | null, pequeno = false, parte: ParteUso = 'tudo'): { svg: string; altura: number; agora: UsoAnterior } {
   const partes: string[] = []
   let y = 0
-  partes.push(`<text x="0" y="${y + 10}" class="cap">USO DO PLANO</text>`)
+  const comAneis = parte !== 'linhas', comLinhas = parte !== 'aneis'
+  if (comAneis) {
+  // Com os anéis, cada círculo leva o seu título em cima, como a distribuição e o tempo.
+  const emAneis = !pequeno && (!!u.sessao || !!u.semana)
+  if (emAneis) {
+    partes.push(`<text x="0" y="${y + 10}" class="cap">USO DA SESSÃO</text>`)
+    partes.push(`<text x="${COL + VAO}" y="${y + 10}" class="cap">USO DA SEMANA</text>`)
+  } else partes.push(`<text x="0" y="${y + 10}" class="cap">USO DO PLANO</text>`)
   y += 22
   const janelas: [string, { pct: number; renova?: string } | undefined, boolean, number | null][] = [
     ['Sessão atual', u.sessao, false, antes?.sessao ?? null],
@@ -471,17 +523,30 @@ export function svgUso(u: UsoVisto, agora: number, antes: UsoAnterior | null, pe
       } else {
         anel(partes, cx, y + d / 2, d, j.pct / 100, corDoUso(j.pct), `${Math.round(j.pct)}%`, 'usado', de === null ? null : de / 100)
       }
-      partes.push(`<text x="${cx}" y="${y + d + 19}" text-anchor="middle" class="t1 p forte">${nome}</text>`)
-      partes.push(`<text x="${cx}" y="${y + d + 36}" text-anchor="middle" class="t3 pp">${esc(j ? renovaEm(j.renova, agora, semanal) : '')}</text>`)
+      void nome
+      partes.push(`<text x="${cx}" y="${y + d + 25}" text-anchor="middle" class="t1 pp">${esc(j ? renovaEm(j.renova, agora, semanal) : '')}</text>`)
     })
-    y += d + 48
+    y += d + 36
   }
-  if (u.custo !== undefined) {
+  }
+  if (comLinhas && u.custo !== undefined) {
     partes.push(`<text x="0" y="${y + 10}" class="t3 p">Esta conversa</text>`)
     partes.push(`<text x="${L}" y="${y + 10}" text-anchor="end" class="t1 p num2">${usd(u.custo)}</text>`)
     y += 20
   }
-  const altura = Math.ceil(y + 4)
+  // Contexto: quanto da janela da conversa já está ocupado, com o modelo; antes só no miolo do mapa, em letra miúda.
+  if (comLinhas && u.contexto !== undefined) {
+    const pct = Math.min(100, Math.max(0, u.contexto))
+    partes.push(`<text x="0" y="${y + 10}" class="t3 p">Contexto${u.modelo ? ` · ${esc(u.modelo)}` : ''}</text>`)
+    partes.push(`<text x="${L}" y="${y + 10}" text-anchor="end" class="t1 p num2">${Math.round(pct)}%</text>`)
+    y += 16
+    const w = (pct / 100) * L
+    partes.push(`<rect x="0" y="${y}" width="${L}" height="4" rx="2" class="trilho"/>`)
+    // Mesmo limiar de cor dos outros limites: oliva, kraft a partir de 70%, argila a partir de 90%.
+    if (w > 0) partes.push(`<rect x="0" y="${y}" width="${w.toFixed(1)}" height="4" rx="2" style="fill:${corDoUso(pct)}"/>`)
+    y += 12
+  }
+  const altura = Math.ceil(y + (y ? 4 : 0))
   return { svg: envolver(partes.join(''), altura), altura, agora: { sessao: u.sessao?.pct ?? 0, semana: u.semana?.pct ?? 0 } }
 }
 
@@ -510,7 +575,17 @@ export function textoRecursos(lista: Recurso[]): string {
   return `Recursos da conversa. ${partes.join('. ')}.`
 }
 
-export function svgRecursos(lista: Recurso[]): { svg: string; altura: number } {
+// Itens de uso único (sem falha e sem bloqueio) se recolhem numa linha quando a lista passa de RECOLHE_DE itens:
+// o que falhou, foi barrado ou se repetiu fica à vista. A pessoa mostra todos com um botão fora do desenho.
+export const RECOLHE_DE = 6
+// Se tudo fosse de uso único (o comum no começo da conversa), nada se recolhe: a seção nunca fica vazia.
+export function recolhiveis(lista: Recurso[]): Recurso[] {
+  if (lista.length <= RECOLHE_DE) return []
+  const fora = lista.filter(x => x.vezes <= 1 && !x.falhas && x.tipo !== 'bloqueio')
+  return fora.length < lista.length ? fora : []
+}
+
+export function svgRecursos(lista: Recurso[], todos = false): { svg: string; altura: number; recolhidos: number } {
   const partes: string[] = []
   let y = 0
   partes.push(`<text x="0" y="${y + 10}" class="cap">RECURSOS DA CONVERSA</text>`)
@@ -520,12 +595,15 @@ export function svgRecursos(lista: Recurso[]): { svg: string; altura: number } {
       partes.push(`<text x="0" y="${y + 10}" class="t3 p">${esc(l)}</text>`); y += 18
     }
   }
+  const fora = new Set(todos ? [] : recolhiveis(lista))
+  const visiveis = lista.filter(x => !fora.has(x))
   let mostrados = 0
   const MAX = 14
   for (const [tipo, titulo, cor] of GRUPOS) {
-    const g = lista.filter(x => x.tipo === tipo).sort((a, b) => b.vezes - a.vezes || b.ultima - a.ultima)
+    // Dentro do grupo, o que falhou primeiro; depois o mais usado.
+    const g = visiveis.filter(x => x.tipo === tipo).sort((a, b) => (b.falhas ?? 0) - (a.falhas ?? 0) || b.vezes - a.vezes || b.ultima - a.ultima)
     if (!g.length || mostrados >= MAX) continue
-    partes.push(`<text x="0" y="${y + 10}" class="pp forte" style="fill:${tipo === 'bloqueio' ? COR.erro : 'var(--t3)'}">${esc(titulo)}</text>`)
+    partes.push(`<text x="0" y="${y + 10}" class="pp forte ${tipo === 'bloqueio' ? 'xr' : 't3'}">${esc(titulo)}</text>`)
     y += 19
     for (const x of g) {
       if (mostrados >= MAX) break
@@ -535,14 +613,84 @@ export function svgRecursos(lista: Recurso[]): { svg: string; altura: number } {
       partes.push(`<text x="${L}" y="${y + 10}" text-anchor="end" class="t1 pp num2">×${x.vezes}</text>`)
       y += 19
       if (x.falhas) {
-        partes.push(`<text x="16" y="${y + 7}" class="pp" style="fill:${COR.erro}">${x.falhas > 1 ? `${x.falhas} chamadas falharam` : '1 chamada falhou'}</text>`)
+        partes.push(`<text x="16" y="${y + 7}" class="pp xr">${x.falhas > 1 ? `${x.falhas} chamadas falharam` : '1 chamada falhou'}</text>`)
         y += 16
       }
       mostrados++
     }
     y += 8
   }
-  if (lista.length > mostrados) { partes.push(`<text x="0" y="${y + 10}" class="t3 pp">e mais ${lista.length - mostrados}</text>`); y += 18 }
+  if (visiveis.length > mostrados) { partes.push(`<text x="0" y="${y + 10}" class="t3 pp">e mais ${visiveis.length - mostrados}</text>`); y += 18 }
+  if (fora.size) {
+    partes.push(`<text x="0" y="${y + 10}" class="t3 pp">+ ${fora.size} ${fora.size > 1 ? 'recursos usados uma vez só' : 'recurso usado uma vez só'}</text>`)
+    y += 18
+  }
+  const altura = Math.ceil(y + 2)
+  return { svg: envolver(partes.join(''), altura), altura, recolhidos: fora.size }
+}
+
+// Topo unido: os quatro círculos num bloco só (uso da sessão e da semana, distribuição e tempo),
+// e embaixo deles as linhas de gasto, contexto e andamento.
+export function svgTopo(u: UsoVisto, r: Retrato | null, agora: number, antesUso: UsoAnterior | null, antes: Anterior | null, graficos = true): { svg: string; altura: number; uso: UsoAnterior; painel: Anterior | null } {
+  const blocos: { svg: string; altura: number }[] = []
+  const aneis = svgUso(u, agora, antesUso, false, 'aneis')
+  blocos.push(aneis)
+  let painel: Anterior | null = null
+  if (r && graficos) {
+    const g = svgPainel(r, antes, true, 'graficos')
+    blocos.push(g)
+    painel = g.agora
+  }
+  const linhas = svgUso(u, agora, antesUso, false, 'linhas')
+  if (linhas.altura > 0) blocos.push(linhas)
+  // A barra de andamento só entra sem os gráficos: com eles, a distribuição já diz o mesmo.
+  if (r && !graficos) {
+    const b = svgPainel(r, antes, false, 'barra')
+    blocos.push(b)
+    painel = b.agora
+  }
+  let y = 0
+  const corpo = blocos.map((b, i) => {
+    const dentro = b.svg.replace('<svg ', `<svg x="-${MARGEM}" y="${y}" `)
+    y += b.altura + (i < blocos.length - 1 ? 10 : 0)
+    return dentro
+  }).join('')
+  const altura = Math.ceil(y)
+  return { svg: envolver(corpo, altura), altura, uso: aneis.agora, painel }
+}
+
+// Últimas ações, no mesmo estilo das etapas e dos recursos: marca, nome, o que fez e o tempo à direita.
+export type LinhaAcao = { situacao: 'curso' | 'plano' | 'feita' | 'erro' | 'troca'; onde: string; rotulo: string; tempo: string; vezes: number }
+export function textoAcoes(linhas: LinhaAcao[]): string {
+  return linhas.length ? `Últimas ações: ${linhas.slice(0, 8).map(l => `${l.onde}, ${l.rotulo}${l.situacao === 'erro' ? ' (falhou)' : l.situacao === 'curso' ? ' (em curso)' : l.situacao === 'plano' ? ' (em segundo plano)' : ''}`).join('; ')}.` : 'Últimas ações: nenhuma ainda.'
+}
+export function svgAcoes(linhas: LinhaAcao[], vazio = 'As ações do Claude aparecem aqui à medida que acontecem.'): { svg: string; altura: number } {
+  const partes: string[] = []
+  let y = 0
+  partes.push(`<text x="0" y="${y + 10}" class="cap">ÚLTIMAS AÇÕES</text>`)
+  y += 22
+  if (!linhas.length) {
+    for (const l of quebrar(vazio, CH)) { partes.push(`<text x="0" y="${y + 10}" class="t3 p">${esc(l)}</text>`); y += 18 }
+  }
+  const COLUNA_TEMPO = 62
+  const ch = Math.round((L - 16 - COLUNA_TEMPO) / 7.1)
+  for (const l of linhas) {
+    const cor = l.situacao === 'erro' ? COR.erro : l.situacao === 'curso' ? COR.agora : l.situacao === 'plano' ? COR.espera : l.situacao === 'troca' ? COR.agora : 'var(--pend)'
+    const cy = y + 6
+    if (l.situacao === 'plano') partes.push(`<circle cx="4.5" cy="${cy}" r="3.8" fill="none" stroke-width="1.6" style="stroke:${cor}"/>`)
+    else if (l.situacao === 'erro') partes.push(`<path d="M4.5,${cy - 5} L9.5,${cy + 4} L-0.5,${cy + 4} Z" style="fill:${cor}"/>`)
+    else if (l.situacao === 'troca') partes.push(`<path d="M4.5,${cy - 5} L9.5,${cy} L4.5,${cy + 5} L-0.5,${cy} Z" style="fill:${cor}"/>`)
+    else partes.push(`<circle cx="4.5" cy="${cy}" r="${l.situacao === 'curso' ? 4.3 : 3}" style="fill:${cor}"/>`)
+    const classeNome = l.situacao === 'erro' ? 'xr' : l.situacao === 'feita' ? 't2' : 't1'
+    partes.push(`<text x="16" y="${y + 10}" class="p ${classeNome}${l.situacao === 'feita' ? '' : ' forte'}">${esc(l.onde)}${l.vezes > 1 ? `<tspan class="t3 pp" style="font-weight:400">  ×${l.vezes}</tspan>` : ''}</text>`)
+    partes.push(`<text x="${L}" y="${y + 10}" text-anchor="end" class="pp ${l.situacao === 'erro' ? 'xr' : l.situacao === 'curso' || l.situacao === 'plano' ? 't1 num2' : 't3'}">${esc(l.tempo)}</text>`)
+    y += 17
+    for (const parte of quebrar(l.rotulo, ch + 8, 2)) {
+      partes.push(`<text x="16" y="${y + 9}" class="t3 pp">${esc(parte)}</text>`)
+      y += 15
+    }
+    y += 6
+  }
   const altura = Math.ceil(y + 2)
   return { svg: envolver(partes.join(''), altura), altura }
 }

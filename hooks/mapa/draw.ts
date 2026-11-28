@@ -9,19 +9,20 @@ import type { Setup } from './setup'
 import type { Strings } from './text'
 
 const W = 460
-const H = 430
+const H = 680
 /** Height over width of the drawing, for a surface that sizes it itself. */
 export const MAP_ASPECT = H / W
 const CX = 230
-const CY = 212
+const CY = 340
 const RX = 176
 const RY = 164
-const NODE = 22
-const CORE = 40
+const NODE = 30
+const CORE = 46
 /** Where spokes and pulses meet the core: outside the context ring. */
 const HUB = CORE + 8
 
-const FONT = 'font-family="SF Mono, ui-monospace, Menlo, monospace"'
+// Andamento da tarefa: a mesma letra do resto do painel, com algarismos de largura fixa.
+const FONT = `font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" style="font-variant-numeric:tabular-nums"`
 
 // The braille map keeps these times too, so that the two drawings of one board light and fade together.
 export const PULSE_MS = 800
@@ -38,9 +39,31 @@ export const TRAIL_FADE_MS = 20_000
 type Point = { x: number; y: number }
 
 /** The angle of place `i` on a ring turned `shift` places. */
-const turn = (i: number, shift: number): number => ((i + shift) * 2 * Math.PI) / STATIONS.length
-const at = (a: number, f = 1): Point => ({ x: CX + RX * f * Math.sin(a), y: CY - RY * f * Math.cos(a) })
-const place = (i: number, shift: number): Point => at(turn(i, shift))
+// Andamento da tarefa: as estações ficam nos lugares de uma árvore de três colunas (o desenho da Árvore da Vida),
+// com o Claude no nó do meio. A ordem das estações não muda; só o lugar de cada uma.
+/** O dourado das traves e dos aros, como no desenho de referência. */
+const OURO = '#D9A441'
+const ANEL_DE_CONTEXTO: boolean = false
+const ESQ = 96, DIR = W - 96
+const TREE: Record<StationId, Point> = {
+  model: { x: CX, y: 44 },
+  memory: { x: ESQ, y: 124 },
+  skills: { x: DIR, y: 124 },
+  web: { x: CX, y: 196 },
+  files: { x: ESQ, y: 268 },
+  shell: { x: DIR, y: 268 },
+  agents: { x: ESQ, y: 420 },
+  hooks: { x: DIR, y: 420 },
+  browser: { x: CX, y: 500 },
+  you: { x: CX, y: 604 },
+}
+/** As traves da árvore entre as estações (as que chegam ao meio são os raios do próprio mapa). */
+const TRAVES: [StationId, StationId][] = [
+  ['model', 'memory'], ['model', 'skills'], ['memory', 'skills'], ['memory', 'files'], ['skills', 'shell'],
+  ['memory', 'web'], ['skills', 'web'], ['files', 'shell'], ['files', 'agents'], ['shell', 'hooks'],
+  ['agents', 'hooks'], ['agents', 'browser'], ['hooks', 'browser'], ['agents', 'you'], ['hooks', 'you'], ['browser', 'you'],
+]
+const place = (i: number, _shift: number): Point => TREE[(STATIONS[i] as (typeof STATIONS)[number]).id]
 const indexOf = (id: StationId): number => STATIONS.findIndex(s => s.id === id)
 
 const n1 = (v: number): string => (Math.round(v * 10) / 10).toString()
@@ -97,14 +120,17 @@ function beam(a: Point, b: Point, color: string, age: number, isDashed: boolean)
 }
 
 /** How far from the core a leg bends, by how many stations apart its ends are: far enough in to clear the labels under the nodes, far enough out to clear the core. */
-const BEND = [0.5, 0.5, 0.4, 0.45, 0.55, 0.75]
 
 /** The way from one station to another: a curve through the room between the core and the ring. */
 function leg(i: number, j: number, shift: number): { path: string; end: Point } {
-  const n = STATIONS.length
-  let steps = (((j - i) % n) + n) % n
-  if (steps > n / 2) steps -= n
-  const bend = at(turn(i + steps / 2, shift), BEND[Math.abs(steps)] ?? 0.5)
+  // Na árvore, o caminho entre duas estações é um arco leve para o lado de fora da linha reta entre elas.
+  const pi = place(i, shift), pj = place(j, shift)
+  const mx = (pi.x + pj.x) / 2, my = (pi.y + pj.y) / 2
+  const d = Math.hypot(pj.x - pi.x, pj.y - pi.y) || 1
+  const lado = mx >= CX ? 1 : -1
+  const nx = (-(pj.y - pi.y) / d), ny = ((pj.x - pi.x) / d)
+  const sinal = Math.sign(nx * lado) || 1
+  const bend: Point = { x: mx + nx * sinal * d * 0.16, y: my + ny * sinal * d * 0.16 }
   const a = edge(place(i, shift), bend, NODE + 4)
   const b = edge(place(j, shift), bend, NODE + 4)
   return { path: `M${n1(a.x)} ${n1(a.y)}Q${n1(bend.x)} ${n1(bend.y)} ${n1(b.x)} ${n1(b.y)}`, end: b }
@@ -230,9 +256,9 @@ function station(s: (typeof STATIONS)[number], i: number, { entries, board, now,
   // The words stand on a rim of the ground's own color, so a line that passes behind them never strikes them through.
   const rim = `paint-order="stroke" stroke="${c.ground}" stroke-width="3.5" stroke-linejoin="round"`
   let over =
-    `<circle cx="${x}" cy="${y}" r="${NODE}" fill="${c.raised}" stroke="${c.line}" stroke-width="1.2"/>${cooling}` +
-    `<path transform="translate(${x} ${y})" d="${s.icon}" fill="none" stroke="${glyphColor}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<text x="${x}" y="${n1(p.y + NODE + 15)}" text-anchor="middle" ${FONT} font-size="11.5" ${rim} fill="${isLit || isAlarm ? c.bone : c.ash}">${names[s.id]}</text>`
+    `<circle cx="${x}" cy="${y}" r="${NODE}" fill="${c.raised}" stroke="${OURO}" stroke-opacity=".75" stroke-width="1.8"/>${cooling}` +
+    `<path transform="translate(${x} ${y}) scale(1.3)" d="${s.icon}" fill="none" stroke="${glyphColor}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<text x="${x}" y="${n1(p.y + NODE + 19)}" text-anchor="middle" ${FONT} font-size="16" ${rim} fill="${isLit || isAlarm ? c.bone : c.ash}">${names[s.id]}</text>`
 
   if (count > 0) {
     // Memory keeps two counts: what was asked for, and what a hook brought down unasked.
@@ -243,21 +269,21 @@ function station(s: (typeof STATIONS)[number], i: number, { entries, board, now,
     // With `contextCost`, after the counts, about how much the station's calls added to the context: in the counts' own colour.
     const tokens = spent?.[s.id] ?? 0
     const cost = tokens > 0 ? ` · ${formatTokens(tokens)}` : ''
-    over += `<text x="${x}" y="${n1(p.y + NODE + 28)}" text-anchor="middle" ${FONT} font-size="9.5" ${rim} fill="${c.dim}">${figures}${cost}</text>`
+    over += `<text x="${x}" y="${n1(p.y + NODE + 36)}" text-anchor="middle" ${FONT} font-size="14.5" ${rim} fill="${c.dim}">${figures}${cost}</text>`
   }
 
   // Top right: how many run at once. Top left: what went wrong since the last message, until the next one.
   const corner = NODE * 0.74
   if (running.length > 1) {
     over +=
-      `<circle cx="${n1(p.x + corner)}" cy="${n1(p.y - corner)}" r="8" fill="${c.raised}" stroke="${color}" stroke-width="1"/>` +
-      `<text x="${n1(p.x + corner)}" y="${n1(p.y - corner + 3)}" text-anchor="middle" ${FONT} font-size="8.5" fill="${hot}">×${running.length}</text>`
+      `<circle cx="${n1(p.x + corner)}" cy="${n1(p.y - corner)}" r="11" fill="${c.raised}" stroke="${color}" stroke-width="1"/>` +
+      `<text x="${n1(p.x + corner)}" y="${n1(p.y - corner + 4.2)}" text-anchor="middle" ${FONT} font-size="12" fill="${hot}">×${running.length}</text>`
   }
   const faults = board.faults?.[s.id] ?? 0
   if (faults > 0) {
     over +=
-      `<circle cx="${n1(p.x - corner)}" cy="${n1(p.y - corner)}" r="7.5" fill="${c.red}"/>` +
-      `<text x="${n1(p.x - corner)}" y="${n1(p.y - corner + 3.1)}" text-anchor="middle" ${FONT} font-size="9" font-weight="700" fill="${c.ground}">${faults > 99 ? '99+' : faults}</text>`
+      `<circle cx="${n1(p.x - corner)}" cy="${n1(p.y - corner)}" r="11" fill="${c.red}"/>` +
+      `<text x="${n1(p.x - corner)}" y="${n1(p.y - corner + 4.4)}" text-anchor="middle" ${FONT} font-size="12.5" font-weight="700" fill="${c.ground}">${faults > 99 ? '99+' : faults}</text>`
   }
   return { under, over }
 }
@@ -285,8 +311,10 @@ export function drawMap(board: Board, now: number, setup: Setup): string {
   let body = setup.background === 'transparent' ? '' : `<rect width="${W}" height="${H}" rx="12" fill="${c.ground}"/>`
 
   // Contours around the core.
-  for (const [rx, ry] of [[66, 62], [104, 97], [142, 132]]) {
-    body += `<ellipse cx="${CX}" cy="${CY}" rx="${rx}" ry="${ry}" fill="none" stroke="${c.line}" stroke-width=".7" opacity=".45" stroke-dasharray="2 5"/>`
+  // As traves da árvore, por baixo de tudo.
+  for (const [a, b] of TRAVES) {
+    const pa = TREE[a], pb = TREE[b]
+    body += `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="${OURO}" stroke-width="3" stroke-linecap="round" opacity=".55"/>`
   }
 
   // Spokes first, then whatever flies along them, then the nodes on top.
@@ -297,7 +325,7 @@ export function drawMap(board: Board, now: number, setup: Setup): string {
     const b = edge(p, core, NODE)
     const worn = Math.min(1, Math.log2(1 + (board.counts[s.id] ?? 0)) / 7)
     const line = `<line x1="${n1(a.x)}" y1="${n1(a.y)}" x2="${n1(b.x)}" y2="${n1(b.y)}" stroke-width="${n1(1 + 2.6 * worn)}" stroke-linecap="round"`
-    body += `${line} stroke="${c.spoke}"/>`
+    body += `${line} stroke="${OURO}" opacity=".4"/>`
     if (worn > 0) body += `${line} stroke="${s.id === 'memory' ? c.mem : c.accent}" opacity="${n1(worn * 0.55)}"/>`
   })
 
@@ -356,7 +384,7 @@ export function drawMap(board: Board, now: number, setup: Setup): string {
   })
 
   // A name longer than three letters shrinks to stay inside the circle.
-  const coreSize = Math.min(17, 62 / (0.75 * setup.core.length))
+  const coreSize = Math.min(18, 76 / (0.75 * setup.core.length))
 
   // The core breathes at rest and quickens while something runs.
   const period = anyRunning ? 1600 : 4800
@@ -370,21 +398,18 @@ export function drawMap(board: Board, now: number, setup: Setup): string {
     `<circle cx="${CX}" cy="${CY}" r="${CORE}" fill="${c.raised}" stroke="${anyRunning ? c.accent : c.line}" stroke-width="1.3"/>`
 
   // The context window as a ring around the core: it fills as the session goes and empties at a compaction.
-  if (board.context !== undefined) {
+  // Andamento da tarefa: o contexto já está na linha do bloco de cima; o anel do miolo não se desenha.
+  if (ANEL_DE_CONTEXTO && board.context !== undefined) {
     const full = Math.max(0, Math.min(100, Math.round(board.context)))
     const ring = `cx="${CX}" cy="${CY}" r="${CORE + 5}" fill="none" stroke-width="2.2"`
     body +=
       `<circle ${ring} stroke="${c.line}" opacity=".7"/>` +
-      `<circle ${ring} stroke="${full >= 90 ? c.red : full >= 70 ? c.accent : c.ash}" pathLength="100" stroke-dasharray="${full} 100" transform="rotate(-90 ${CX} ${CY})"/>` +
-      `<text x="${CX}" y="${CY - 19}" text-anchor="middle" ${FONT} font-size="8" fill="${c.dim}">${full}%</text>`
+      `<circle ${ring} stroke="${full >= 90 ? c.red : full >= 70 ? c.accent : c.ash}" pathLength="100" stroke-dasharray="${full} 100" transform="rotate(-90 ${CX} ${CY})"/>`
   }
 
   const switchAge = board.switchedAt === undefined ? Infinity : now - board.switchedAt
   const isSwitching = switchAge >= 0 && switchAge < SWITCH_MS
-  body += `<text x="${CX}" y="${CY + (board.model === undefined ? 6 : 1)}" text-anchor="middle" ${FONT} font-size="${n1(coreSize)}" letter-spacing="${n1(coreSize * 0.147)}" fill="${c.bone}">${escapeXml(setup.core)}</text>`
-  if (board.model !== undefined) {
-    body += `<text x="${CX}" y="${CY + 17}" text-anchor="middle" ${FONT} font-size="9" fill="${isSwitching ? c.hot : c.ash}">${escapeXml(shortModel(board.model))}</text>`
-  }
+  body += `<text x="${CX}" y="${CY + 6}" text-anchor="middle" ${FONT} font-weight="600" font-size="${n1(coreSize)}" letter-spacing="${n1(coreSize * 0.147)}" fill="${c.bone}">${escapeXml(setup.core)}</text>`
 
   // A changed model rings at the core and at its station for a few seconds.
   if (isSwitching && !isStill) {

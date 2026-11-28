@@ -28,6 +28,8 @@ export type Strings = {
   askedPermission: (tool: string) => string
   checkBefore: (tool: string) => string
   running: string
+  /** Andamento da tarefa: a row of a background task that is still going. */
+  inBackground?: string
   nothingYet: string
   noCounts: string
   /** In place of the terminal picture, in a terminal that keeps every picture it is sent. */
@@ -416,6 +418,7 @@ const pt: Strings = {
   askedPermission: tool => `pediu permissão: ${tool}`,
   checkBefore: tool => `conferência antes de ${tool}`,
   running: 'em curso',
+  inBackground: '2º plano',
   nothingYet: 'Nada ainda.',
   noCounts: 'Sem contagens ainda.',
   noPictureHere: "Sem imagem no iTerm2 antes da 3.7.8: ele guarda cada quadro na memória. Veja o README.",

@@ -13,6 +13,10 @@ export const est = {
   turno: '',
   limites: null as Limites | null,
   recursos: [] as Recurso[],
+  // Vistas do painel: filtro das últimas ações, recursos de uso único à vista, gráficos ocultos.
+  filtroAcoes: 'todas' as 'todas' | 'curso' | 'erros',
+  recursosTodos: false,
+  graficosOcultos: false,
   // Quadro do mapa de trabalho (lot-map).
   board: quadroVazio() as Board,
 }
