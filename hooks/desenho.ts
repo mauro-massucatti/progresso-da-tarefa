@@ -181,7 +181,7 @@ export function quebrar(texto: string, porLinha: number, maxLinhas = 2): string[
 }
 
 // Bloco de estado: rótulo, posição, o que está acontecendo e, se houver, o que cabe à pessoa.
-// Fica num desenho próprio, no topo do painel, com um filete na cor do estado à esquerda.
+// Fica num desenho próprio (o painel decide o lugar dele), com um filete na cor do estado à esquerda.
 const RECUO = 12
 function blocoEstado(r: Retrato, partes: string[], y0: number, segundoPlano = 0): number {
   let y = y0

@@ -4,7 +4,7 @@ Mod do Claude Code que mostra, em linguagem simples, quanto da tarefa em andamen
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/tela-escuro.png">
-  <img alt="Painel do Mod com dados fictícios: uma tarefa em andamento, com os quatro círculos, o mapa de trabalho em treze estações, as etapas, os recursos da conversa e as últimas ações; ao lado, o painel recolhido aguardando você e o detalhe de uma etapa" src="docs/tela-claro.png">
+  <img alt="Painel do Mod com dados fictícios: uma tarefa em andamento, com os quatro círculos, o mapa de trabalho em treze estações, o estado da tarefa, as etapas, os recursos da conversa e as últimas ações; ao lado, o painel recolhido aguardando você e o detalhe de uma etapa" src="docs/tela-claro.png">
 </picture>
 
 Tema claro: [docs/tela-claro.png](docs/tela-claro.png). Tema escuro: [docs/tela-escuro.png](docs/tela-escuro.png).
@@ -13,7 +13,7 @@ Tema claro: [docs/tela-claro.png](docs/tela-claro.png). Tema escuro: [docs/tela-
 
 Uma coluna estreita (cerca de 300 px), lida de cima para baixo, desenhada com a paleta da Anthropic (dourado para concluída, laranja do Claude para em andamento, kraft para esperando você, cinzas quentes para o resto; nenhum azul):
 
-1. **Estado**: em andamento, aguardando você (o Claude parou e espera sua resposta) ou concluída, e a etapa da vez ("Etapa 4 de 5"). Logo abaixo, em palavras comuns, o que está sendo feito agora ("Consultando o STJ", "Escrevendo Parecer.docx"), há quanto tempo na etapa atual e quantas ações deram erro e foram refeitas.
+1. **Estado**, entre o mapa de trabalho e as etapas (no painel recolhido e no terminal, no alto): em andamento, aguardando você (o Claude parou e espera sua resposta) ou concluída, e a etapa da vez ("Etapa 4 de 5"). Logo abaixo, em palavras comuns, o que está sendo feito agora ("Consultando o STJ", "Escrevendo Parecer.docx"), há quanto tempo na etapa atual, quantas ações deram erro e foram refeitas e quantas tarefas seguem em segundo plano.
 2. **Percentual e barra**: etapas concluídas sobre o total, um único cálculo usado em todo o Mod. A barra mostra o feito e, em laranja claro, a etapa em andamento.
 3. **Pizza**: concluídas, em andamento e pendentes, com a tabela das quantidades logo abaixo.
 4. **Círculo do tempo**, com o mesmo traço da barra: a previsão de término pelo ritmo das etapas já concluídas; antes da primeira terminar, o tempo decorrido; concluída, a duração total.
@@ -21,10 +21,10 @@ Uma coluna estreita (cerca de 300 px), lida de cima para baixo, desenhada com a 
 6. **Faixa acima da caixa de texto**: uma linha com o percentual, a etapa e o tempo, e o botão "Ver painel"; quando a vez é sua, ela avisa.
 7. **Arquivos entregues**: cada arquivo criado ou alterado na tarefa, listado pelo nome.
 8. **Resumo ao concluir**: horário de início e fim, etapas, arquivos, ações com erro e quanto do limite de 5 horas a tarefa usou.
-9. **Uso do plano**: dois anéis com o percentual já usado da sessão atual (limite de 5 horas) e da semana, quando cada um renova e o gasto da conversa, atualizados sempre que mudam.
+9. **Uso do plano**, no alto do painel: dois anéis com o percentual já usado da sessão atual (limite de 5 horas) e da semana, quando cada um renova e o gasto da conversa, atualizados sempre que mudam.
 10. **Recursos da conversa**: as habilidades (skills), os conectores (MCP) e os assistentes que o Claude usou, com quantas vezes e quantas chamadas falharam. O que foi barrado vem primeiro e também gera um aviso na tela. Em "Ver o que foi feito numa etapa", a lista "Usou" mostra os recursos daquela etapa.
 11. **Mapa de trabalho**, logo abaixo dos quatro círculos (uso da sessão, uso da semana, distribuição e tempo, num bloco só): uma árvore de três colunas com o Claude no nó do meio e treze estações em volta (Modelo, Memória, Habilidades, Rede, Arquivos, Terminal, Gemini, NotebookLM, ChatGPT, Agentes, Ganchos, Navegador e Você). Cada ação manda um pulso do centro até a sua estação e de volta; erro e bloqueio ficam em vermelho. Gemini, ChatGPT e NotebookLM acendem quando o Claude chama um conector (MCP) registrado com o nome `gemini`, `chatgpt` ou `notebooklm`, ou os comandos de terminal `notebooklm` e `codex` (este conta como ChatGPT); abrir o site deles continua em Navegador. No fim do painel, as "Últimas ações", no mesmo desenho das etapas e dos recursos, com filtros Todas, Em curso e Erros. No terminal o mapa aparece em texto (contagem por estação e linha do agora).
-12. **Estado no topo**: de quem é a vez, a etapa atual e quantas tarefas seguem em segundo plano. O painel usa uma letra e uma paleta só: dourado para estrutura e o que está concluído, terracota para atividade e vermelho para erro e limite quase no fim. Os recursos usados uma vez só se recolhem numa linha quando a lista cresce, e um botão oculta a distribuição e o tempo.
+12. **Aparência**: o painel usa uma letra e uma paleta só: dourado para estrutura e o que está concluído, terracota para atividade e vermelho para erro e limite quase no fim. Os recursos usados uma vez só se recolhem numa linha quando a lista cresce, e um botão oculta a distribuição e o tempo.
 
 ## Botões no painel
 

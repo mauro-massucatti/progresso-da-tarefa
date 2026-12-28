@@ -739,7 +739,8 @@ export const register: Register = (on, options) => {
 
     const { Svg } = $.ui.resolve(e)
     const chave = `${e.surface}:${recolhido ? 'c' : 'p'}`
-    // O estado (de quem é a vez) abre o painel: é o que se lê de relance.
+    // O estado (de quem é a vez e a etapa) fica entre o mapa e as etapas, que ele resume;
+    // no painel recolhido, que não tem mapa nem etapas, segue no alto.
     const est0 = svgEstado(r, segundoPlano)
     const estado = <Svg source={est0.svg} alt={`${r.rotulo.toLowerCase()}${r.atual ? `, etapa ${r.atual} de ${r.total}` : ''}.${r.aviso ? ` ${r.aviso}` : r.agora ? ` Agora: ${r.agora}.` : ''}${segundoPlano ? ` ${segundoPlano} em segundo plano.` : ''}`} />
     if (recolhido) {
@@ -763,12 +764,12 @@ export const register: Register = (on, options) => {
     const det = aberta ? svgDetalhe(r, aberta) : null
     return (
       <Box flexDirection="column" gap={1} paddingX="sm">
-        {estado}
         <Box flexDirection="column">
           <Svg source={d.svg} alt={`${textoUso(lim, agora)} ${textoAlternativo(r)}`} />
           {botaoGraficos}
         </Box>
         {mapa}
+        {estado}
         <Svg source={et.svg} alt={`Etapas: ${r.etapas.map((x, i) => `${i + 1}. ${x.nome} (${x.situacao === 'feita' ? 'concluída' : x.situacao === 'agora' ? 'em andamento' : 'pendente'})`).join('; ')}`} />
         {rec}
         {seletor}
