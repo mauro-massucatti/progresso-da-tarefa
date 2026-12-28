@@ -4,7 +4,7 @@ Mod do Claude Code que mostra, em linguagem simples, quanto da tarefa em andamen
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/tela-escuro.png">
-  <img alt="Painel do Mod em cinco situações: em andamento, aguardando você, no começo, concluída, e o modo compacto com o detalhe de uma etapa" src="docs/tela-claro.png">
+  <img alt="Painel do Mod com dados fictícios: uma tarefa em andamento, com os quatro círculos, o mapa de trabalho em treze estações, as etapas, os recursos da conversa e as últimas ações; ao lado, o painel recolhido aguardando você e o detalhe de uma etapa" src="docs/tela-claro.png">
 </picture>
 
 Tema claro: [docs/tela-claro.png](docs/tela-claro.png). Tema escuro: [docs/tela-escuro.png](docs/tela-escuro.png).
