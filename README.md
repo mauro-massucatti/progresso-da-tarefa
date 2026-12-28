@@ -11,7 +11,7 @@ Tema claro: [docs/tela-claro.png](docs/tela-claro.png). Tema escuro: [docs/tela-
 
 ## O que aparece
 
-Uma coluna estreita (cerca de 200 px), lida de cima para baixo, desenhada com a paleta da Anthropic (verde oliva para concluída, laranja do Claude para em andamento, kraft para esperando você, cinzas quentes para o resto; nenhum azul):
+Uma coluna estreita (cerca de 300 px), lida de cima para baixo, desenhada com a paleta da Anthropic (dourado para concluída, laranja do Claude para em andamento, kraft para esperando você, cinzas quentes para o resto; nenhum azul):
 
 1. **Estado**: em andamento, aguardando você (o Claude parou e espera sua resposta) ou concluída, e a etapa da vez ("Etapa 4 de 5"). Logo abaixo, em palavras comuns, o que está sendo feito agora ("Consultando o STJ", "Escrevendo Parecer.docx"), há quanto tempo na etapa atual e quantas ações deram erro e foram refeitas.
 2. **Percentual e barra**: etapas concluídas sobre o total, um único cálculo usado em todo o Mod. A barra mostra o feito e, em laranja claro, a etapa em andamento.
@@ -19,7 +19,7 @@ Uma coluna estreita (cerca de 200 px), lida de cima para baixo, desenhada com a 
 4. **Círculo do tempo**, com o mesmo traço da barra: a previsão de término pelo ritmo das etapas já concluídas; antes da primeira terminar, o tempo decorrido; concluída, a duração total.
 5. **Etapas**: linha do tempo vertical com as concluídas, a atual em destaque e as próximas.
 6. **Faixa acima da caixa de texto**: uma linha com o percentual, a etapa e o tempo, e o botão "Ver painel"; quando a vez é sua, ela avisa.
-7. **Arquivos entregues**: cada arquivo criado ou alterado na tarefa, com botão para abrir.
+7. **Arquivos entregues**: cada arquivo criado ou alterado na tarefa, listado pelo nome.
 8. **Resumo ao concluir**: horário de início e fim, etapas, arquivos, ações com erro e quanto do limite de 5 horas a tarefa usou.
 9. **Uso do plano**: dois anéis com o percentual já usado da sessão atual (limite de 5 horas) e da semana, quando cada um renova e o gasto da conversa, atualizados sempre que mudam.
 10. **Recursos da conversa**: as habilidades (skills), os conectores (MCP) e os assistentes que o Claude usou, com quantas vezes e quantas chamadas falharam. O que foi barrado vem primeiro e também gera um aviso na tela. Em "Ver o que foi feito numa etapa", a lista "Usou" mostra os recursos daquela etapa.
