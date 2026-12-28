@@ -1,6 +1,7 @@
 // Which station an action belongs to and what to call it: a name, never content.
 // Nothing here touches the engine.
 import type { StationId } from '../../types/valores'
+import { iaDe } from './ias'
 import type { Setup } from './setup'
 import type { Strings } from './text'
 
@@ -965,7 +966,7 @@ export function classify(tool: string, input: Record<string, unknown>, setup: Se
     case 'ListMcpResourcesTool':
     case 'ReadMcpResourceTool':
     case 'ReadMcpResourceDirTool':
-      return { station: setup.memoryServers.has(str(input.server)) ? 'memory' : (setup.serverStations.get(str(input.server)) ?? 'web'), label: tool }
+      return { station: setup.memoryServers.has(str(input.server)) ? 'memory' : (setup.serverStations.get(str(input.server)) ?? iaDe(str(input.server)) ?? 'web'), label: tool }
     case 'Agent':
       return { station: 'agents', label: str(input.description) || t.subagent }
     case 'Monitor':
@@ -1045,6 +1046,9 @@ export function classify(tool: string, input: Record<string, unknown>, setup: Se
   // What the person set wins over the mod's own routes below, which is why it comes before them. Memory was decided above.
   const chosen = setup.serverStations.get(server)
   if (chosen !== undefined) return { station: chosen, label: `${server}: ${name.replace(/_+/g, ' ')}` }
+  // Andamento da tarefa: Gemini, ChatGPT e NotebookLM têm estação própria. O rótulo é o nome da ferramenta, nunca o pedido.
+  const ia = iaDe(server)
+  if (ia !== undefined) return { station: ia, label: name.replace(/^(?:gemini|chatgpt)_/, '').replace(/_+/g, ' ') }
   // A cloud session linked to the person's computer reaches the same browser under `remote-devices`.
   const remote = server === 'remote-devices' ? /^Claude_Browser__(.+)$/.exec(name) : null
   if (server === 'Claude_Browser' || server === 'claude-in-chrome' || remote !== null) {

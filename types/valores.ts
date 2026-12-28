@@ -36,6 +36,8 @@ export type Recurso = { tipo: TipoRecurso; nome: string; vezes: number; falhas?:
 export type StationId =
   | 'you' | 'model' | 'memory' | 'files' | 'shell'
   | 'web' | 'browser' | 'agents' | 'skills' | 'hooks'
+  // As IAs de fora que o Claude chama, do Andamento da tarefa.
+  | 'gemini' | 'chatgpt' | 'notebooklm'
 
 export type Status = 'run' | 'ok' | 'err' | 'block'
 

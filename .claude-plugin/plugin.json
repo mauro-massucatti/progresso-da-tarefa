@@ -1,7 +1,7 @@
 {
   "name": "progresso-da-tarefa",
   "displayName": "Andamento da tarefa",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Mostra em barra, pizza e círculo quanto da tarefa da sessão já foi feito, quanto falta, o que o Claude está fazendo, quanto dos limites do plano (sessão atual e semana) já foi usado, quais habilidades, conectores e assistentes entraram na conversa e um mapa ao vivo do trabalho (do lot-map), em português",
   "author": {
     "name": "Mauro Massucatti Netto"

@@ -17,6 +17,10 @@ export const STATIONS: { id: StationId; icon: string }[] = [
   { id: 'shell', icon: 'M-7.5 -5l5 5l-5 5M0 6h7.5' },
   { id: 'web', icon: `${ring(0, 0, 7.8)}M-7.8 0h15.6M0 -7.8c-4.2 4.2 -4.2 11.4 0 15.6M0 -7.8c4.2 4.2 4.2 11.4 0 15.6` },
   { id: 'browser', icon: 'M-8.5 -6.5h17v13h-17zM-8.5 -2.8h17M-6.3 -4.7h.1M-3.8 -4.7h.1' },
+  // Andamento da tarefa: as três IAs de fora (estrela, balão e caderno), sem usar as marcas delas.
+  { id: 'gemini', icon: 'M0 -8.5C.8 -2.8 2.8 -.8 8.5 0C2.8 .8 .8 2.8 0 8.5C-.8 2.8 -2.8 .8 -8.5 0C-2.8 -.8 -.8 -2.8 0 -8.5z' },
+  { id: 'chatgpt', icon: 'M-8 -7h16v11h-8.5l-4 4v-4h-3.5zM-3.6 -1.5h.1M0 -1.5h.1M3.6 -1.5h.1' },
+  { id: 'notebooklm', icon: 'M-5.5 -8h12v16h-12zM-2.2 -8v16M.8 -3.8h3M.8 -.4h3M-7.5 -4.5h3.4M-7.5 0h3.4M-7.5 4.5h3.4' },
   { id: 'agents', icon: `M0 -4v3.5M0 -.5L-6 4M0 -.5L6 4${ring(0, -6, 2.1)}${ring(-6.5, 5.5, 2.1)}${ring(6.5, 5.5, 2.1)}` },
   { id: 'skills', icon: 'M1.5 -8.5L-5.5 1h4.5l-1.5 7.5l7.5 -9.8h-4.5z' },
   { id: 'hooks', icon: `M2.5 -5.5v8a4.2 4.2 0 1 1 -8.4 0v-1.5${ring(2.5, -7.3, 1.8)}` },
@@ -85,7 +89,7 @@ function cellShapeFrom(value: unknown): number {
 }
 
 /** The stations an MCP server may be put on. Memory has `memoryServers`; the model and the hooks are not where a tool runs. */
-const SERVER_STATIONS: readonly StationId[] = ['files', 'shell', 'web', 'browser', 'agents', 'skills', 'you']
+const SERVER_STATIONS: readonly StationId[] = ['files', 'shell', 'web', 'browser', 'gemini', 'chatgpt', 'notebooklm', 'agents', 'skills', 'you']
 
 /** An on-off option: `true` or `false`, or either word as a string, as a settings file written by hand may hold it. Anything else keeps the default. */
 const flag = (v: unknown, byDefault: boolean): boolean => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : byDefault)

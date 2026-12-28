@@ -1,3 +1,4 @@
+import { COMANDOS_DAS_IAS } from './ias'
 import { setupFrom } from './map'
 
 // Escolhas do Andamento da tarefa: português do Brasil, o vault como memória, nome dos subagentes, motivo dos
@@ -5,6 +6,7 @@ import { setupFrom } from './map'
 export const PADRAO = {
   language: 'pt',
   memoryServers: ['memory', 'mcp-obsidian', 'qmd', 'graphify'],
+  commandStations: COMANDOS_DAS_IAS,
   subagentNames: true,
   hookReasons: true,
   contextCost: true,

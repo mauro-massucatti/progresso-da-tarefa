@@ -1,5 +1,7 @@
 // O que o Claude está fazendo, dito em palavras comuns, e o registro do que a tarefa produziu.
 import type { Arquivo, Plano, Recurso, TipoRecurso } from '../types/valores'
+import { iaDe } from './mapa/ias'
+import type { Ia } from './mapa/ias'
 
 const base = (caminho: unknown): string => {
   const s = String(caminho ?? '')
@@ -18,8 +20,6 @@ const SERVIDORES: [RegExp, string, string][] = [
   [/^jusia$/, 'Consultando a Jus IA', 'Jus IA'],
   [/^legislacao$/, 'Conferindo a lei no Planalto', 'Legislação (Planalto)'],
   [/^datajud$/, 'Consultando processos no DataJud', 'DataJud'],
-  [/^notebooklm$/, 'Consultando o NotebookLM', 'NotebookLM'],
-  [/^gemini$/, 'Consultando o Gemini', 'Gemini'],
   [/^zotero$/, 'Consultando o Zotero', 'Zotero'],
   [/^mcp-obsidian$/, 'Consultando o vault', 'Vault (Obsidian)'],
   [/^qmd$/, 'Consultando o vault', 'Vault (busca)'],
@@ -36,12 +36,21 @@ const SERVIDORES: [RegExp, string, string][] = [
   [/^scheduled-tasks$/, 'Cuidando de uma rotina agendada', 'Rotinas agendadas'],
 ]
 
+// As três IAs de fora: a frase e o nome, pelo mesmo critério que escolhe a estação no mapa.
+const IAS: Record<Ia, [string, string]> = {
+  gemini: ['Consultando o Gemini', 'Gemini'],
+  chatgpt: ['Trabalhando com o ChatGPT', 'ChatGPT'],
+  notebooklm: ['Consultando o NotebookLM', 'NotebookLM'],
+}
+
 // Ferramentas internas que não são trabalho visível para a pessoa.
 const SILENCIO = /^(TodoWrite|TaskCreate|TaskUpdate|TaskGet|TaskList|ToolSearch|mcp__ccd_.*|mcp__plugin-authoring__.*)$/
 
 // A descrição do comando só aparece quando já está em português; senão, uma frase pelo tipo de comando.
 const PORTUGUES = /[áàâãéêíóôõúç]|\b(da|de|para|com|dos|das|uma|nos|nas|pela|pelo|que|sem)\b/i
 const COMANDOS: [RegExp, string][] = [
+  [/^(\S*\/)?notebooklm(?=\s|$)/, IAS.notebooklm[0]],
+  [/^(\S*\/)?codex(?=\s|$)/, IAS.chatgpt[0]],
   [/^git (commit|push|tag)\b/, 'Salvando uma versão'],
   [/^git\b/, 'Conferindo o histórico de versões'],
   [/^gh\b/, 'Usando o GitHub'],
@@ -86,6 +95,8 @@ export function acaoEmPalavras(tool: string, a: Record<string, unknown>): string
   const m = tool.match(/^mcp__(.+?)__(.+)$/)
   if (m) {
     const servidor = m[1] ?? ''
+    const ia = iaDe(servidor)
+    if (ia) return IAS[ia][0]
     for (const [rx, frase] of SERVIDORES) if (rx.test(servidor)) return frase
     return `Usando ${servidor.replace(/[-_]/g, ' ')}`
   }
@@ -132,6 +143,8 @@ export function recursoDe(tool: string, a: Record<string, unknown>): { tipo: Tip
   const m = tool.match(/^mcp__(.+?)__(.+)$/)
   if (!m || SILENCIO.test(tool)) return null
   const servidor = m[1] ?? ''
+  const ia = iaDe(servidor)
+  if (ia) return { tipo: 'conector', nome: IAS[ia][1] }
   for (const [rx, , nome] of SERVIDORES) if (rx.test(servidor)) return { tipo: 'conector', nome }
   if (/^[0-9a-f]{8}-/.test(servidor)) return { tipo: 'conector', nome: `conector ${servidor.slice(0, 8)}` }
   return { tipo: 'conector', nome: servidor.replace(/[-_]/g, ' ') }

@@ -9,7 +9,7 @@ import type { Setup } from './setup'
 import type { Strings } from './text'
 
 const W = 460
-const H = 680
+const H = 832
 /** Height over width of the drawing, for a surface that sizes it itself. */
 export const MAP_ASPECT = H / W
 const CX = 230
@@ -52,15 +52,21 @@ const TREE: Record<StationId, Point> = {
   web: { x: CX, y: 196 },
   files: { x: ESQ, y: 268 },
   shell: { x: DIR, y: 268 },
-  agents: { x: ESQ, y: 420 },
-  hooks: { x: DIR, y: 420 },
-  browser: { x: CX, y: 500 },
-  you: { x: CX, y: 604 },
+  // A fileira das IAs de fora: Gemini acima de Agentes, ChatGPT acima do Navegador, NotebookLM acima de Ganchos.
+  gemini: { x: ESQ, y: 420 },
+  notebooklm: { x: DIR, y: 420 },
+  chatgpt: { x: CX, y: 500 },
+  agents: { x: ESQ, y: 572 },
+  hooks: { x: DIR, y: 572 },
+  browser: { x: CX, y: 652 },
+  you: { x: CX, y: 756 },
 }
 /** As traves da árvore entre as estações (as que chegam ao meio são os raios do próprio mapa). */
 const TRAVES: [StationId, StationId][] = [
   ['model', 'memory'], ['model', 'skills'], ['memory', 'skills'], ['memory', 'files'], ['skills', 'shell'],
-  ['memory', 'web'], ['skills', 'web'], ['files', 'shell'], ['files', 'agents'], ['shell', 'hooks'],
+  ['memory', 'web'], ['skills', 'web'], ['files', 'shell'],
+  ['files', 'gemini'], ['shell', 'notebooklm'], ['gemini', 'notebooklm'], ['gemini', 'chatgpt'], ['notebooklm', 'chatgpt'],
+  ['gemini', 'agents'], ['notebooklm', 'hooks'], ['chatgpt', 'agents'], ['chatgpt', 'hooks'], ['chatgpt', 'browser'],
   ['agents', 'hooks'], ['agents', 'browser'], ['hooks', 'browser'], ['agents', 'you'], ['hooks', 'you'], ['browser', 'you'],
 ]
 const place = (i: number, _shift: number): Point => TREE[(STATIONS[i] as (typeof STATIONS)[number]).id]
